@@ -80,7 +80,7 @@ fight's roster before they go, with a refusal that sends nothing. **Never put a
 `warcraftlogs` or `view` struct straight onto a wire that leaves this process.**
 
 **Adding a dependency is a decision, not a step.** The module has exactly one direct
-`require` — `github.com/anthropics/anthropic-sdk-go`, agreed on #61 for the model that
+`require` — `github.com/anthropics/anthropic-sdk-go/v2`, agreed on #61 for the model that
 words the findings — and keeping the list that short is worth doing, but it is a
 preference and not a law. A dependency that is the idiomatic answer in the Go ecosystem,
 or that a production Go service would normally carry, is a legitimate thing to add.
