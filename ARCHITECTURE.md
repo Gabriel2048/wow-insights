@@ -58,7 +58,7 @@ flowchart LR
 
 ## 2. How the code is organised
 
-One package ships, three a developer runs, and seven they are built from. Solid
+One package ships, three a developer runs, and eight they are built from. Solid
 arrows are imports and are verified. Not every import is drawn: each binary also builds
 the client with `warcraftlogs.New`, and every one of them reads its configuration — those
 edges are declared in the diagram source and checked, but left off the picture, because
@@ -82,6 +82,7 @@ flowchart TB
     templates[/"internal/web/templates/ and static/<br/>embedded at compile time"/]
     web["internal/web<br/>HTTP layer, routes, templates<br/>middleware, the http.Server and its shutdown"]
     coach["internal/coach<br/>words the findings with a language model<br/>and refuses anything it cannot trace to one"]
+    boss["internal/boss<br/>the plan for a boss,<br/>from better players' kills"]
     view["internal/view<br/>the drawing model: positions, lanes, paths<br/>against an axis the page chooses"]
     config["internal/config<br/>PORT and credentials, from the environment or .env"]
     fixture["internal/fixture<br/>replay and record transports"]
@@ -105,6 +106,8 @@ flowchart TB
     web --> warcraftlogs
     web --> view
     view --> warcraftlogs
+    boss --> warcraftlogs
+    boss -->|"the spec's facts"| knowledge
     warcraftlogs -->|"analyses with"| knowledge
     %% Every binary also builds the client (warcraftlogs.New) and reads its
     %% configuration, and the shipped one builds the writer when it has a key.
@@ -133,6 +136,14 @@ the pull and nothing else; `internal/view` draws them against an axis the page c
 on one shared axis is what #3 needs. The analysis does not import the view, so "no
 position, percentage or path in the domain" is a fact the compiler checks. Every lane on
 the page is one `Lane` of `Bar`s packed by one function and drawn by one template block.
+
+**The plan knows no boss by name.** `internal/boss` turns better players' kills into a plan:
+when to press the big cooldown, what to hit, what to watch for and why. Nothing in it is
+written for one boss or one season: timings, targets, cues and reasons come out of the
+kills, and what a spec needs to add — the first Combustion waits for 90% health — is a few
+facts in `internal/knowledge`, each with its reason. It does no I/O and draws nothing. No
+page uses it yet; that is #103. The thresholds are argued in
+`docs/decisions/2026-12-16-compare-with-better-players.md`.
 
 **Spec knowledge is data the analysis is handed, not globals it reads.** `internal/knowledge`
 holds one `Knowledge` value per authored specialisation — which auras explain a cast, which
