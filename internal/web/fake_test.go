@@ -23,6 +23,22 @@ type fakeWCL struct {
 	fightDetail func(ctx context.Context, code string, fightID int) (*warcraftlogs.FightDetail, error)
 	timeline    func(ctx context.Context, code string, fight warcraftlogs.Fight, sourceID int, know knowledge.Knowledge) (*warcraftlogs.Timeline, error)
 	cohort      func(ctx context.Context, q warcraftlogs.CohortQuery) (*warcraftlogs.Cohort, error)
+	nights      func(ctx context.Context, q warcraftlogs.NightsQuery) (*warcraftlogs.Nights, error)
+	nightPulls  func(ctx context.Context, n warcraftlogs.Night, know knowledge.Knowledge) ([]warcraftlogs.NightPull, error)
+}
+
+func (f fakeWCL) Nights(ctx context.Context, q warcraftlogs.NightsQuery) (*warcraftlogs.Nights, error) {
+	if f.nights == nil {
+		return nil, errNotStubbed
+	}
+	return f.nights(ctx, q)
+}
+
+func (f fakeWCL) NightPulls(ctx context.Context, n warcraftlogs.Night, know knowledge.Knowledge) ([]warcraftlogs.NightPull, error) {
+	if f.nightPulls == nil {
+		return nil, errNotStubbed
+	}
+	return f.nightPulls(ctx, n, know)
 }
 
 // Cohort is unstubbed by default like the rest, and the analysis tolerates

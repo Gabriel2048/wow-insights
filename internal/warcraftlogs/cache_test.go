@@ -29,6 +29,9 @@ type fakeSource struct {
 	killPages, killPulls atomic.Int32
 	ranked               func(partition int) (rankedPage, error)
 	kill                 func(r rankedPeer) (*BossPull, error)
+
+	// Finding nights has a fake of its own, in nights_test.go.
+	nightSource
 }
 
 func (f *fakeSource) killRankings(_ context.Context, _ KillQuery, partition int) (rankedPage, error) {

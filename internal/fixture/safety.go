@@ -54,6 +54,13 @@ var knownFields = []string{
 	"data.reportData.report.raidCDs",
 	"data.reportData.report.bossCasts",
 	"data.reportData.report.health",
+	"data.reportData.report.region",
+	"data.reportData.report.archiveStatus",
+	// Finding a player's nights: a region's realms, and the reports a
+	// character is in. Both are cut down to this recording's own before they
+	// are written.
+	"data.worldData.region.servers",
+	"data.characterData.character.recentReports",
 	// A rankings page: other players' pulls of one boss. Everything under it
 	// is this file's business from here on, which is why every field in it
 	// that carries a person is named in identityFields below.
@@ -86,6 +93,10 @@ var identityFields = []string{
 	"data.worldData.encounter.characterRankings.rankings.*.server.name",
 	"data.worldData.encounter.characterRankings.rankings.*.guild.name",
 	"data.worldData.encounter.characterRankings.rankings.*.report.code",
+	"data.worldData.region.servers.data.*.name",
+	"data.worldData.region.servers.data.*.normalizedName",
+	"data.worldData.region.servers.data.*.slug",
+	"data.characterData.character.recentReports.data.*.code",
 }
 
 // playerTables are the tables whose rows are sometimes a person. A row also
@@ -109,7 +120,7 @@ var notPeople = []string{"Boss", "NPC", "Pet"}
 // is the shape the whole issue is about: the old refusal could not see it,
 // because a recording with no master data produced no rules and therefore had
 // nothing that could survive.
-var eventStreams = []string{"casts", "lust", "procs", "cooldowns", "raidCDs", "bossCasts", "health"}
+var eventStreams = []string{"casts", "lust", "procs", "cooldowns", "raidCDs", "bossCasts", "health", "deaths"}
 
 // inlinedActors reports the event streams whose rows carry an actor object
 // rather than an id.
@@ -173,11 +184,11 @@ func (r *redactor) verify(tree any) error {
 			}
 		}
 	}
-	if r.kill {
+	if r.targets {
 		for _, row := range gather(tree, strings.Split(killTargets, ".")) {
 			m, _ := row.(map[string]any)
 			if name, _ := m["name"].(string); !gameTarget(m) && name != "" && !r.isPseudonym(name) {
-				return fmt.Errorf("fixture: a kill's damage names a target who is a player; refusing to write")
+				return fmt.Errorf("fixture: the damage names a target who is a player; refusing to write")
 			}
 		}
 	}

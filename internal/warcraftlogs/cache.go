@@ -3,7 +3,9 @@ package warcraftlogs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +44,15 @@ const (
 	// for everyone that day. The cost is that a kill logged since is not in
 	// the plan until tomorrow.
 	killTTL = 24 * time.Hour
+	// nightTTL is how long what cannot change is kept: a finished pull, a
+	// report nobody is adding to any more, and a region's realms.
+	nightTTL = 24 * time.Hour
+	// settledAfter is how long after its last event a report is taken to be
+	// finished. Until then it is kept no longer than any growing report.
+	settledAfter = 12 * time.Hour
+	// characterReportsTTL is short enough that a report uploaded during the
+	// evening is found.
+	characterReportsTTL = 10 * time.Minute
 	// missTTL is how long "there is no such report" is remembered. Long
 	// enough to absorb a typo being retried, short enough that a report
 	// uploaded a moment later is found.
@@ -71,6 +82,12 @@ const (
 	// roomy for the day to mean anything: ten bosses on two difficulties at
 	// twelve kills each are 240.
 	maxKills = 256
+	// maxNightPulls bounds players' own pulls, which are a little smaller
+	// than kills: wipes are shorter. Four nights of 25 pulls are a hundred.
+	maxNightPulls = 256
+	// maxBossReports bounds the lists of one report's pulls of a boss. They
+	// are small, and one search can read several dozen.
+	maxBossReports = 1024
 )
 
 // source is the slice of the client the cache decorates, declared here by
@@ -83,6 +100,7 @@ type source interface {
 	Timeline(ctx context.Context, code string, fight Fight, sourceID int, know knowledge.Knowledge) (*Timeline, error)
 	cohortSource
 	killSource
+	nightSource
 }
 
 // Cache remembers what the API has already been asked, so that a second look
@@ -123,6 +141,15 @@ type Cache struct {
 	// And the two halves of a plan's kills, which are kept alike.
 	killRanks *store[rankingsKey, rankedPage]
 	kills     *store[killKey, killAnswer]
+	// What finding a player's nights reads, and the pulls in them.
+	realmLists  *store[int, []realm]
+	characters  *store[character, []reportSpan]
+	bossReports *store[bossReportKey, *bossReport]
+	rosters     *store[string, []Actor]
+	nights      *store[nightKey, *NightPull]
+	// reading is the pulls being read right now, so that two callers who
+	// want the same ones share a request. Nothing stays in it.
+	reading *store[nightBatch, []*NightPull]
 
 	mu   sync.Mutex
 	hits int
@@ -152,6 +179,24 @@ type killKey struct {
 type killAnswer struct {
 	pull       *BossPull
 	unreadable error
+}
+
+type bossReportKey struct {
+	code                  string
+	encounter, difficulty int
+}
+
+// nightKey is one of a player's own pulls, under one version of the tables.
+type nightKey struct {
+	code           string
+	fight, actor   int
+	knowledgeTable string
+}
+
+// nightBatch is several pulls read in one go; ids lists them.
+type nightBatch struct {
+	nightKey
+	ids string
 }
 
 type fightKey struct {
@@ -188,6 +233,13 @@ func NewCache(src source) *Cache {
 		peers:     newStore[PullRef, *Peer](maxPeers),
 		killRanks: newStore[rankingsKey, rankedPage](maxEntries),
 		kills:     newStore[killKey, killAnswer](maxKills),
+
+		realmLists:  newStore[int, []realm](maxEntries),
+		characters:  newStore[character, []reportSpan](maxEntries),
+		bossReports: newStore[bossReportKey, *bossReport](maxBossReports),
+		rosters:     newStore[string, []Actor](maxPeers),
+		nights:      newStore[nightKey, *NightPull](maxNightPulls),
+		reading:     newStore[nightBatch, []*NightPull](maxEntries),
 	}
 }
 
@@ -335,6 +387,107 @@ func (c *Cache) killPull(ctx context.Context, r rankedPeer, know knowledge.Knowl
 	return v.pull, v.unreadable
 }
 
+// Nights finds a player's nights from what is remembered of each report.
+func (c *Cache) Nights(ctx context.Context, q NightsQuery) (*Nights, error) {
+	return findNights(ctx, c, q)
+}
+
+// NightPulls reads a night, asking only for the pulls nobody has read yet.
+func (c *Cache) NightPulls(ctx context.Context, n Night, know knowledge.Knowledge) ([]NightPull, error) {
+	return readNight(ctx, c, n, know)
+}
+
+// reportKept is how long to keep something read from a report whose last
+// event was at ended.
+func (c *Cache) reportKept(ended time.Time) time.Duration {
+	if time.Since(ended) > settledAfter {
+		return nightTTL
+	}
+	return c.reportTTL
+}
+
+func (c *Cache) realms(ctx context.Context, regionID int) ([]realm, error) {
+	v, hit, err := c.realmLists.do(ctx, regionID, func(ctx context.Context) ([]realm, time.Duration, error) {
+		list, err := c.src.realms(ctx, regionID)
+		return list, nightTTL, err
+	})
+	c.note(hit)
+	return v, err
+}
+
+func (c *Cache) characterReports(ctx context.Context, who character) ([]reportSpan, error) {
+	v, hit, err := c.characters.do(ctx, who, func(ctx context.Context) ([]reportSpan, time.Duration, error) {
+		list, err := c.src.characterReports(ctx, who)
+		return list, characterReportsTTL, err
+	})
+	c.note(hit)
+	// A copy, because findNights filters the list in place.
+	return slices.Clone(v), err
+}
+
+func (c *Cache) bossFights(ctx context.Context, code string, encounter, difficulty int) (*bossReport, error) {
+	key := bossReportKey{code: code, encounter: encounter, difficulty: difficulty}
+	v, hit, err := c.bossReports.do(ctx, key, func(ctx context.Context) (*bossReport, time.Duration, error) {
+		r, err := c.src.bossFights(ctx, code, encounter, difficulty)
+		if err != nil {
+			return nil, 0, err
+		}
+		return r, c.reportKept(r.end), nil
+	})
+	c.note(hit)
+	return v, err
+}
+
+func (c *Cache) raiders(ctx context.Context, code string, ended time.Time) ([]Actor, error) {
+	v, hit, err := c.rosters.do(ctx, code, func(ctx context.Context) ([]Actor, time.Duration, error) {
+		list, err := c.src.raiders(ctx, code, ended)
+		return list, c.reportKept(ended), err
+	})
+	c.note(hit)
+	return v, err
+}
+
+func (c *Cache) nightPulls(ctx context.Context, pulls []PullAt, know knowledge.Knowledge) ([]*NightPull, error) {
+	version := know.Version()
+	keyOf := func(p PullAt) nightKey {
+		return nightKey{code: p.Code, fight: p.FightID, actor: p.ActorID, knowledgeTable: version}
+	}
+	night := make([]*NightPull, len(pulls))
+	var missing []PullAt
+	var at []int // where each missing pull belongs in night
+	var ids strings.Builder
+	for i, p := range pulls {
+		v, ok := c.nights.peek(keyOf(p))
+		c.note(ok)
+		if ok {
+			night[i] = v
+			continue
+		}
+		missing, at = append(missing, p), append(at, i)
+		fmt.Fprintf(&ids, "%d,", p.FightID)
+	}
+	if len(missing) == 0 {
+		return night, nil
+	}
+	batch := nightBatch{nightKey: keyOf(missing[0]), ids: ids.String()}
+	read, _, err := c.reading.do(ctx, batch, func(ctx context.Context) ([]*NightPull, time.Duration, error) {
+		got, err := c.src.nightPulls(ctx, missing, know)
+		if err == nil {
+			for i, p := range got {
+				c.nights.put(keyOf(missing[i]), p, nightTTL)
+			}
+		}
+		return got, 0, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, p := range read {
+		night[at[i]] = p
+	}
+	return night, nil
+}
+
 // cacheableFailure reports whether a failure is worth remembering. A report
 // that does not exist will not exist a second later, so the answer is cheap
 // to keep. A spent budget or a rate limit is the opposite: remembering it
@@ -442,6 +595,36 @@ func (s *store[K, V]) do(ctx context.Context, key K, fetch func(context.Context)
 	s.order = append(s.order, key)
 	s.evictLocked()
 	return val, false, err
+}
+
+// peek returns the cached value if there is one, and never waits or fetches.
+func (s *store[K, V]) peek(key K) (V, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.entries[key]
+	if ok {
+		select {
+		case <-e.done:
+			if e.err == nil && time.Now().Before(e.expires) {
+				return e.val, true
+			}
+		default:
+		}
+	}
+	var zero V
+	return zero, false
+}
+
+// put keeps a value that was fetched along with others.
+func (s *store[K, V]) put(key K, val V, ttl time.Duration) {
+	e := &entry[V]{done: make(chan struct{}), val: val, expires: time.Now().Add(ttl)}
+	close(e.done)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dropLocked(key)
+	s.entries[key] = e
+	s.order = append(s.order, key)
+	s.evictLocked()
 }
 
 // dropLocked forgets one entry, from both the map and the eviction order.

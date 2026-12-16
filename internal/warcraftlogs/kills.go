@@ -29,7 +29,8 @@ import (
 type BossPull struct {
 	Duration time.Duration
 	Killed   bool
-	// LostAt is when a wipe stopped being winnable; zero for a kill.
+	// LostAt is when a wipe was lost for the player: their death, a quarter of
+	// the raid being dead, or else its end. Zero for a kill.
 	LostAt time.Duration
 	// Stages is empty for the bosses that have none, which is several a season.
 	Stages    []Phase
@@ -214,17 +215,19 @@ type pullReport struct {
 	Casts     eventPage        `json:"casts"`
 	BossCasts eventPage        `json:"bossCasts"`
 	Damage    dpsGraphResponse `json:"damage"`
-	Health    struct {
-		Data              []healthEvent `json:"data"`
-		NextPageTimestamp *float64      `json:"nextPageTimestamp"`
-	} `json:"health"`
-	Fights []struct {
+	Health    healthPage       `json:"health"`
+	Fights    []struct {
 		fightPhases
 		StartTime float64 `json:"startTime"`
 		EndTime   float64 `json:"endTime"`
 	} `json:"fights"`
 	Phases     []encounterPhases `json:"phases"`
 	MasterData masterData        `json:"masterData"`
+}
+
+type healthPage struct {
+	Data              []healthEvent `json:"data"`
+	NextPageTimestamp *float64      `json:"nextPageTimestamp"`
 }
 
 // cut reports whether any stream had more than its one page.

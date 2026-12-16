@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -21,6 +22,8 @@ type Recorder struct {
 
 	mu        sync.Mutex
 	exchanges map[string][]byte
+	// reports are the codes asked for with Report: what is being recorded.
+	reports []string
 }
 
 // NewRecorder returns a Recorder over the default transport.
@@ -29,6 +32,10 @@ func NewRecorder() *Recorder {
 }
 
 // RoundTrip forwards the request and keeps a successful API response.
+//
+// One answer is cut down before the client sees it. A directory holds one
+// report, so a search for a character's reports finds only that one; the
+// client then never reads the others, live or replayed.
 func (r *Recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if tokenRequest(req.Header.Get("Content-Type")) {
 		return r.next.RoundTrip(req)
@@ -59,7 +66,19 @@ func (r *Recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.mu.Lock()
+	if body.OperationName == "Report" {
+		r.reports = append(r.reports, fmt.Sprint(body.Variables["code"]))
+	}
+	recorded := slices.Clone(r.reports)
+	r.mu.Unlock()
+	if body.OperationName == "CharacterReports" && resp.StatusCode == http.StatusOK {
+		if data, err = onlyReports(data, recorded); err != nil {
+			return nil, err
+		}
+	}
 	resp.Body = io.NopCloser(bytes.NewReader(data))
+	resp.ContentLength = int64(len(data))
 	// A failed query is the client's to report; only what it will accept is
 	// worth keeping. GraphQL errors arrive inside a 200 and are kept too — the
 	// client rejects them on replay exactly as it did live.
@@ -69,6 +88,23 @@ func (r *Recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		r.mu.Unlock()
 	}
 	return resp, nil
+}
+
+// onlyReports drops every report but the given ones from a character search.
+func onlyReports(body []byte, codes []string) ([]byte, error) {
+	tree, err := decode(body)
+	if err != nil {
+		return nil, err
+	}
+	found, _ := lookup(tree, "data", "characterData", "character", "recentReports").(map[string]any)
+	if rows, ok := found["data"].([]any); ok {
+		found["data"] = slices.DeleteFunc(rows, func(row any) bool {
+			code, _ := lookup(row, "code").(string)
+			return !slices.Contains(codes, code)
+		})
+	}
+	text, err := encode(tree)
+	return []byte(text), err
 }
 
 // Write redacts everything recorded and writes it into dir, one file per

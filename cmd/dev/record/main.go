@@ -46,6 +46,7 @@ func run(args []string, stderr io.Writer) error {
 	cohort := fs.String("cohort", "", "one of -players to also record both comparisons for: the best at their item level and the top performers")
 	kills := fs.String("kills", "", "one of -players to also record better players' kills of this boss for, as a plan reads them")
 	killCount := fs.Int("kill-count", warcraftlogs.DefaultKills, "how many kills -kills records; each is about 5 points and 350 KB")
+	nights := fs.String("nights", "", "one of -players to also record this report's night on this boss for; a night of 20 pulls is about 45 points and 5 MB")
 	out := fs.String("out", "testdata", "directory to write; one directory holds one report")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -170,6 +171,36 @@ func run(args []string, stderr io.Writer) error {
 			return fmt.Errorf("better players' kills: %w", err)
 		}
 		fmt.Fprintf(stderr, "recorded %d better players' kills, %d could not be read\n", len(set.Kills), set.Skipped)
+	}
+
+	// The recorder answers the search with this report alone, so this reads one
+	// night however many the player has.
+	if *nights != "" {
+		player, err := resolve(detail, strings.TrimSpace(*nights))
+		if err != nil {
+			return err
+		}
+		t, ok := timelines[player.ActorID]
+		if !ok {
+			return errors.New("record: -nights names a player -players did not record")
+		}
+		if detail.Fight.Difficulty == nil {
+			return errors.New("record: -nights needs a boss, and this fight is trash")
+		}
+		know, _ := knowledge.Lookup(player.SpecID())
+		found, err := wcl.Nights(ctx, warcraftlogs.NightsQuery{
+			Code: code, ActorID: player.ActorID, Encounter: t.EncounterID, Difficulty: *detail.Fight.Difficulty,
+		})
+		if err != nil {
+			return fmt.Errorf("the night: %w", err)
+		}
+		for _, n := range found.Nights {
+			pulls, err := wcl.NightPulls(ctx, n, know)
+			if err != nil {
+				return fmt.Errorf("the night's pulls: %w", err)
+			}
+			fmt.Fprintf(stderr, "recorded a night of %d pulls\n", len(pulls))
+		}
 	}
 
 	if err := recorder.Write(*out); err != nil {

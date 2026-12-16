@@ -35,6 +35,11 @@ import (
 //	                                                (and -<partition>, when one is asked for)
 //	Peer {code, id, filter}                      -> peer-<id>-<code>-<filter>
 //	Kill {code, id, filter, ...}                 -> kill-<id>-<code>-<filter>
+//	Realms {region, page}                        -> realms-<region>-<page>
+//	CharacterReports {name, realm, region}       -> characterreports-<name>
+//	BossFights {code, encounter, difficulty}     -> bossfights-<encounter>-<difficulty>
+//	NightEvents {code, ids, source, ...}         -> nightevents-<source>-<ids>-<where each stream starts>
+//	PullDamage {code, id, source, ...}           -> pulldamage-<id>-<source>
 //
 // start is part of the cast keys because it is the pagination cursor. The
 // subject's report code is deliberately absent from every key — see Redact.
@@ -69,6 +74,23 @@ func key(op string, vars map[string]any) (string, error) {
 		return k, nil
 	case "Peer", "Kill":
 		return name + "-" + number(vars["id"]) + "-" + fmt.Sprint(vars["code"]) + "-" + fmt.Sprint(vars["filter"]), nil
+	case "Realms":
+		return name + "-" + number(vars["region"]) + "-" + number(vars["page"]), nil
+	case "CharacterReports":
+		// Not the realm: its slug is spelt unlike the realm in the log, so no
+		// rule would recognise it, and a recording has one player of a name.
+		return name + "-" + fmt.Sprint(vars["name"]), nil
+	case "BossFights":
+		return name + "-" + number(vars["encounter"]) + "-" + number(vars["difficulty"]), nil
+	case "NightEvents":
+		var k strings.Builder
+		k.WriteString(name + "-" + number(vars["source"]) + "-" + runs(vars["ids"]))
+		for _, from := range []string{"castsFrom", "bossCastsFrom", "healthFrom", "deathsFrom"} {
+			k.WriteString("-" + number(vars[from]))
+		}
+		return k.String(), nil
+	case "PullDamage":
+		return name + "-" + number(vars["id"]) + "-" + number(vars["source"]), nil
 	case "":
 		return "", fmt.Errorf("fixture: the request names no operation")
 	}
@@ -108,6 +130,32 @@ func number(v any) string {
 		return strconv.FormatFloat(n, 'f', -1, 64)
 	}
 	return fmt.Sprint(v)
+}
+
+// runs writes a list of fight ids with each unbroken run as its two ends,
+// 2to24-26: a night can be fifty pulls, and a file name has 255 bytes.
+func runs(v any) string {
+	ids, _ := v.([]any)
+	var parts []string
+	for i := 0; i < len(ids); {
+		last := i
+		for last+1 < len(ids) && follows(ids[last], ids[last+1]) {
+			last++
+		}
+		part := number(ids[i])
+		if last > i {
+			part += "to" + number(ids[last])
+		}
+		parts = append(parts, part)
+		i = last + 1
+	}
+	return strings.Join(parts, "-")
+}
+
+func follows(a, b any) bool {
+	x, _ := a.(float64)
+	y, _ := b.(float64)
+	return y == x+1
 }
 
 // graphQLRequest is the body the client posts. The operation name and the

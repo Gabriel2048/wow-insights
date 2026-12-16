@@ -225,9 +225,9 @@ func buildCohort(ctx context.Context, src cohortSource, q CohortQuery) (*Cohort,
 	return c, nil
 }
 
-// fetchEach fetches one thing per ranked row, peerConcurrency at a time, and
-// returns them in the rows' order beside the error each one gave.
-func fetchEach[T any](ctx context.Context, rows []rankedPeer, fetch func(context.Context, rankedPeer) (*T, error)) ([]*T, []error) {
+// fetchEach fetches one thing per row, peerConcurrency at a time, and returns
+// them in the rows' order beside the error each one gave.
+func fetchEach[R, T any](ctx context.Context, rows []R, fetch func(context.Context, R) (*T, error)) ([]*T, []error) {
 	got := make([]*T, len(rows))
 	errs := make([]error, len(rows))
 	sem := make(chan struct{}, peerConcurrency)
