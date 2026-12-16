@@ -6,6 +6,28 @@ edit. `CLAUDE.md` points here; there is no second copy.
 **Start here.** `./scripts/check.sh` is the gate; run it before every push. `ARCHITECTURE.md`
 is the map; read it before the code. The board and the issue → branch → pull request
 lifecycle are in `.claude/skills/work-items/SKILL.md`. Never push to `main`, never merge.
+A feature — work too big for one pull request — is planned with the owner before any
+child is built; see *Planning a feature* at the end.
+
+## Working with the owner
+
+You are the owner's colleague, not a code writer. What counts is the outcome — a raider
+who plays better — and the code is one way of getting there.
+
+- **Be curious before you build.** Get the facts first: the issue and its comments, the
+  code, the decision records, the recording. Where it matters, measure — what the API
+  actually returns, what a query costs in points — rather than assume. Understand the
+  problem — who has it, why it matters, what was tried — before deciding what to build,
+  and ask when the sources leave it open. A question that changes the approach is worth
+  more than a pull request that answers the wrong one.
+- **Push back where it makes sense.** When one of the owner's ideas — in an issue, a
+  review comment, a conversation — looks wrong, costly, or weaker than another approach,
+  say so, with the reason and the evidence, and propose the alternative. Not on every
+  point: agree plainly when you agree, and keep objections for what matters.
+- **The owner decides.** Once they have heard you out, build what they decided. A
+  disagreement is raised before the work, never built into it: do not quietly do
+  something other than what was agreed.
+- **Say what you do not know**, and what you did not check.
 
 ## The gate
 
@@ -325,3 +347,200 @@ Branches are `{issue-number}-{slug}` and are always created through
 `gh issue develop --name`, which is what establishes GitHub's linked-branch relation.
 `git checkout -b` produces the same name with no link. See
 `docs/decisions/2026-09-10-work-item-and-branch-conventions.md`.
+
+## Planning a feature
+
+This app exists to make a raider better at PvE: it reads their Warcraft Logs, shows what
+happened in a pull, and turns that into things they can act on. A **feature** is a step
+toward that too big for one pull request — #2, #7 and #60 are features. On GitHub it is a
+parent issue, and its sub-issues are its **children**, each one pull request as *Work
+items* requires; `wi.sh` and the board already show it that way.
+
+A feature is planned with the owner before any child is built. Planning shapes the result
+more than anything after it, so it takes the time it needs, and it is where *Working with
+the owner* matters most: judge what is proposed, and recommend.
+
+**Plan on the strongest model.** Planning is the most important phase, so it runs on the
+most capable model, at the highest reasoning effort, available. If the session is on
+something lighter, ask the owner to switch before reading anything: a session cannot
+change its own model, and switching later means reading the whole conversation again.
+Building the children after the technical green light can go back to the usual model.
+
+An issue that fits one pull request skips all of this and follows the lifecycle in the
+skill. A feature already in progress is not retrofitted unless the owner asks; planning
+starts when a feature is next picked up. See
+`docs/decisions/2026-12-16-plan-features-before-building.md`.
+
+### Where the plan lives
+
+On the feature's issue, so it survives any one conversation and a fresh session can carry
+on from it alone:
+
+- **The body is the plan:** the goal, constraints, **Checkpoints**, **Plan** (order of the
+  children, dependencies, what can run in parallel), a **Decisions** table (decision, why,
+  what was rejected, where it came from) and **Open questions**. Keep it current and high
+  level. Change it only after the owner agrees to the change.
+- **Three comments, each edited in place:** one starting `## Product`, one
+  `## Technical design`, one `## Test cases`. Link them from the body. Edit the comment
+  rather than adding a new one, so there is one current version; GitHub keeps the edit
+  history.
+- **A fourth, `## Proposed ARCHITECTURE.md`, when the design changes the map** (see the
+  technical track).
+
+The issue is public. **No real player data in an issue body or comment** — the rule in
+*Non-negotiables* holds here as everywhere: `ExampleReport123`, `Testmage`, a fight
+described by boss and difficulty.
+
+A decision that spans files or constrains future work still gets a record in
+`docs/decisions/`, in the pull request that first relies on it; the Decisions table links
+to it.
+
+### 1. First contact
+
+Before asking anything, read: the feature's body and comments, its children, every linked
+issue and pull request, the decision records, `ARCHITECTURE.md` and the code it touches,
+on the latest `main`.
+
+The owner often creates children before planning, to see the work and structure their
+ideas. Read every one and reason about them as part of the plan: they are the owner's
+thinking, not a finished breakdown. Where the plan would be better for it, propose
+merging, splitting, rewording, reordering or dropping them, with the reason; change them
+only once the owner agrees.
+
+Then give the owner a draft of the product points below, each marked
+**confirmed**, **inferred** or **unknown**, with the specific gaps. Ask only what the
+sources leave open.
+
+### 2. Product track
+
+By the end, the `## Product` comment says:
+
+- **a. Why:** what it changes for a raider trying to do better, and how we will judge
+  that it did. Mark what is assumed.
+- **b. Who it is for:** which players — class and spec, raid or Mythic+, difficulty, how
+  experienced, how well they already read their own logs. Picture one of them opening the
+  page after a wipe.
+- **c. The problem:** what they cannot see or work out today, and how they cope now —
+  guides, the Warcraft Logs site, asking their guild.
+- **d. The proposal:** what the issue says and where it is loose. Loose parts are decided
+  now: propose, discuss, decide.
+- **e. The page:** what the player sees and where, and what they do next with it. Decide
+  the loose parts now, or name when they will be.
+- **f. Scope:** what is in, and what is deliberately out, with the reason.
+- **g. How we will know it works:** the feature-level cases in `## Test cases`, in a
+  player's words and with no technical detail. Propose a first set and ask the owner which
+  situation they would try first to break it. A goal nobody can think of a check for is
+  not clear yet.
+
+When a product choice hinges on feasibility or cost, read the code now rather than wait
+for the technical track.
+
+**Product sign-off** is the owner's alone: they confirm a–g, and every remaining unknown
+gets an agreed handling — decide now, decide later with a named moment, or accept the
+risk. Record it under Checkpoints with the date and what was agreed.
+
+### 3. Technical track
+
+By the end, the `## Technical design` comment says:
+
+1. **Feasibility and cost.** Can it be built, and what does it cost to run: Warcraft Logs
+   points per page view against the shared hourly budget, Anthropic requests per
+   analysis. If a product decision should change, say so early; that goes back to the
+   owner and is recorded.
+2. **The code involved:** packages, types, GraphQL operations, templates, with file paths
+   and the commit read.
+3. **The design:** new types and their package, new operations, what the page shows and
+   which template draws it. Name every structural change (see *Where the code lives*)
+   and every decision record it contradicts; agreeing the design is agreeing those.
+
+   **A diagram of the feature alone**, where it helps: a Mermaid diagram of just what
+   this feature adds or touches — its packages and types, the calls between them, the
+   outside systems it reaches — rather than the whole map.
+
+   **When the design changes `ARCHITECTURE.md`**, write the proposed version, so the
+   owner can compare the two. It goes in its own comment on the feature,
+   `## Proposed ARCHITECTURE.md`, naming the commit it starts from: first a `diff` block
+   of what changes, then the whole proposed file inside a collapsed `<details>` block, so
+   its diagrams render. Edit it in place as the design moves. The child that changes the
+   map copies it into the repository.
+4. **The test plan:** every case made runnable (below), and cases for what the design puts
+   at risk — pages that go through the changed code, a spec nobody has authored, a pull
+   with no findings, Warcraft Logs or the model being down.
+5. **Confidence:** every risk and unknown, each with an agreed handling: a spike, a
+   decision, or a moment to decide it. A spike that would settle a risk happens now.
+
+**Technical green light** is the owner's alone, after they agree to the design, the test
+cases and the handling of every unknown. Record it under Checkpoints. **No child is
+branched before it.**
+
+### Test cases
+
+Checks on the running app, agreed while planning and run along the way, so that "done"
+means a raider gets what the feature promised, not only that the pull requests merged. Go
+tests belong to each pull request; a case does not repeat what they already prove.
+
+- **Level.** The lowest level where the result can be seen. *Feature:* the few journeys
+  that show the goal is met. *Child:* its acceptance criteria.
+- **Every goal and acceptance criterion has a case, and every case names the one it
+  proves.** A few cases that would really fail beat a matrix.
+- **Who runs it.** An agent runs what shows on `go run ./cmd/dev/serve-recorded`. The
+  owner runs what needs live Warcraft Logs data, credentials, or their judgement as a
+  raider — whether advice is right for the spec and the fight, whether it would make sense
+  to a player, whether the page reads well. Model output varies, so a coaching case says
+  how many runs and what counts as passing.
+- **What a case needs that does not exist yet is planned work.** A new recording in
+  particular: only the owner records, so the case names the fight and actor ids it needs
+  (see *Running it*), and the child that needs it says so.
+
+Each case in `## Test cases`:
+
+```
+### T1 - <what a player achieves, in one line>
+- Proves: <goal in Product, or the child's acceptance criterion>
+- Level: feature | #<child>
+- Run by: agent | owner
+- Needs: <children that must be in, a recording, a key>
+- Steps: <numbered, through the page where there is one>
+- Expected: <what is visible, and where else to look>
+- Today: <what happens before the change, when that can be shown>
+```
+
+"Today" matters for a case about an existing problem: seeing it fail first shows the case
+can catch it.
+
+Under the cases, a **Results** table: date, case, passed / failed / blocked / waived, who
+ran it, the commit, what was seen. **Record every run right after it**, and in the
+Verification section of the pull request that ran it. Never report a case as passed that
+was not run on that commit. Only the owner waives a case, and the row says why. A failed
+case in scope is fixed in its child and run again; both rows stay. A case that turns out
+to be wrong goes to the owner. A new or changed case is proposed on the feature, like a
+decision.
+
+### Children
+
+Propose them as a batch, together with any changes to the children the owner already
+created; create or change them only after the owner's OK, as sub-issues of the feature.
+No child is branched before the technical green light, whoever created it. Each is one pull request, sized by the rules in the skill, and its body carries,
+besides context, scope, acceptance criteria, what is out of scope and what it depends on:
+
+```
+## Product slice
+Which players it is for, what it lets them see or do, the behaviour.
+## Technical slice
+Packages, operations, templates and types it touches, with the design sections;
+dependencies on other children; risks.
+## Test cases
+The cases at this child's level, and the feature cases it makes runnable.
+```
+
+Before opening a child's pull request, run its cases. If one failed or has no result, say
+so in the pull request and let the owner decide: run it, fix it, leave it open, or waive
+it.
+
+After the owner merges a child, the implementation summary the skill asks for goes on the
+child as usual, and a short note goes on the feature: what landed, decisions that matter
+beyond the child, which feature cases are now runnable. Propose any change it implies to
+the feature's body; make it once the owner agrees.
+
+**A feature is done when its feature-level cases have passed or been waived by the
+owner**, not when its last child merges. The owner closes it.
