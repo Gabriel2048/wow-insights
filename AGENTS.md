@@ -364,8 +364,8 @@ the owner* matters most: judge what is proposed, and recommend.
 
 **Plan on the strongest model.** Planning is the most important phase, so it runs on the
 most capable model, at the highest reasoning effort, available. If the session is on
-something lighter, ask the owner to switch before reading anything: a session cannot
-change its own model, and switching later means reading the whole conversation again.
+something lighter, ask the owner to switch (`/model`, `/effort`) before reading anything:
+the agent cannot switch it, and switching later means the whole conversation is read again.
 Building the children after the technical green light can go back to the usual model.
 
 An issue that fits one pull request skips all of this and follows the lifecycle in the
@@ -546,3 +546,37 @@ the feature's body; make it once the owner agrees.
 
 **A feature is done when its feature-level cases have passed or been waived by the
 owner**, not when its last child merges. The owner closes it.
+
+### Sessions
+
+Planning and building happen in separate Claude Code sessions, started from the CLI.
+
+- **One main session plans the feature.** Name it after the feature —
+  `claude -n <feature>-plan` — and return to it with `claude --resume <feature>-plan`. It runs
+  first contact, both tracks and the test cases, up to the technical green light.
+- **Each child is built in a fresh session**, not a `/branch` of the main one. The plan is
+  written on the feature, so a child needs the plan, not the conversation that produced
+  it, and a fresh session builds with a focused context. When a child is ready, the main
+  session suggests the command, with the session named like the child's branch:
+
+  ```
+  claude -n <child>-<slug> "Build #<child>, as AGENTS.md describes"
+  ```
+
+  Children that do not depend on each other can run at once, each in its own terminal.
+- **Before branching, a child session reads the whole plan:** its own issue, then the
+  feature's body and every comment on it — `## Product`, `## Technical design`,
+  `## Test cases`, and `## Proposed ARCHITECTURE.md` when there is one — and the decision
+  records they link. `wi.sh show` prints no comments; use
+  `gh issue view <feature> --repo Gabriel2048/wow-insights --comments`. Where the child's
+  slice and the plan disagree, raise it with the owner before building. Where the plan does
+  not answer something the child needs, the answer goes on the feature, not only into the
+  code: a gap a fresh session finds is a gap in the plan.
+- **After the owner merges a child**, the child session asks whether to post the summary on
+  the child and the note on the feature (see *Children*), then suggests returning to the
+  main session.
+- **Back in the main session**, read the feature's new notes before suggesting the next
+  child.
+
+`/branch` from the main session remains for a child that needs the planning conversation
+itself. Needing it often means the plan is missing something.
