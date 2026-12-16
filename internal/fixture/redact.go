@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +23,14 @@ const (
 	// FakeGuild replaces a guild's name. Only a rankings page carries one:
 	// the subject's own report never names a guild.
 	FakeGuild = "Testguild"
+	// FakeTarget replaces a player found among the targets of a better
+	// player's kill. Nothing else in the recording names them, so there is
+	// nobody for a numbered pseudonym to agree with.
+	FakeTarget = "Testtarget"
 )
+
+// reportCode is the kind of a rule for a report's code.
+const reportCode = "a report code"
 
 // A rule replaces one real value with one fake one, everywhere.
 type rule struct {
@@ -41,6 +49,15 @@ type rule struct {
 // each of them.
 type redactor struct {
 	rules []rule
+
+	// kill marks the recording as a better player's kill, and gameRules are
+	// the rules for its tables of ability, NPC and stage names. Those hold
+	// thousands of ordinary words and come from the game, so a ranked player's
+	// guild or realm found in one is a coincidence, and replacing it would
+	// rename the spell. Only the player whose kill it is, and report codes,
+	// are still looked for there.
+	kill      bool
+	gameRules []rule
 }
 
 // newRedactor reads the roster out of the recorded bodies and decides the
@@ -240,7 +257,7 @@ func newRedactor(bodies [][]byte) (*redactor, error) {
 		}
 		// Codes are applied everywhere: they are random, so one cannot also
 		// be a word, and the subject's report links to others by code.
-		r.rules = append(r.rules, rule{c, fake, "a report code", false})
+		r.rules = append(r.rules, rule{c, fake, reportCode, false})
 	}
 	if owner != "" && !slices.ContainsFunc(actors, func(a actor) bool { return strings.EqualFold(a.name, owner) }) {
 		r.rules = append(r.rules, rule{owner, FakeOwner, "the report owner", false})
@@ -273,6 +290,15 @@ func newRedactor(bodies [][]byte) (*redactor, error) {
 // subject's report — a raid-mate who also ranks is the subject's, and gets a
 // rule that applies everywhere.
 func (r *redactor) scopedTo(k string) *redactor {
+	if op, _, _ := strings.Cut(k, "-"); op == "kill" {
+		scoped := &redactor{rules: r.rules, kill: true}
+		for _, rule := range r.rules {
+			if _, n := replaceWord(k, rule.real, ""); n > 0 || rule.kind == reportCode {
+				scoped.gameRules = append(scoped.gameRules, rule)
+			}
+		}
+		return scoped
+	}
 	if aboutOthers(k) {
 		return r
 	}
@@ -288,7 +314,7 @@ func (r *redactor) scopedTo(k string) *redactor {
 // aboutOthers reports whether the recording kept under k is other players'.
 func aboutOthers(k string) bool {
 	op, _, _ := strings.Cut(k, "-")
-	return op == "rankings" || op == "peer"
+	return op == "rankings" || othersPull(op)
 }
 
 // fileFor turns a recorded key into the file it is written as: redacted by
@@ -303,6 +329,18 @@ func (r *redactor) fileFor(k string) (string, error) {
 	for _, rule := range r.rules {
 		if _, n := replaceWord(redacted, rule.real, rule.fake); n > 0 {
 			return "", fmt.Errorf("fixture: a file name would carry %s; refusing to write", rule.kind)
+		}
+	}
+	// The check above only knows the names it has rules for. Another player's
+	// pull recorded without the rankings page that names them has none, and
+	// unlike a peer's damage table, a kill's body never mentions whose it is —
+	// so the file name is the one place the real name would be.
+	if op, rest, _ := strings.Cut(redacted, "-"); othersPull(op) {
+		_, rest, _ = strings.Cut(rest, "-") // the fight
+		code, filter, _ := strings.Cut(rest, "-")
+		name := strings.TrimSuffix(strings.TrimPrefix(filter, `source.name = "`), `"`)
+		if !r.isPseudonym(code) || !r.isPseudonym(name) {
+			return "", fmt.Errorf("fixture: a file name would carry another player's name or report, because the rankings page they were found on was not recorded; refusing to write")
 		}
 	}
 	name := filename(redacted)
@@ -325,6 +363,29 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 			report["title"] = FakeTitle
 		}
 	}
+	// A kill's tables of game names are set aside, redacted by their own
+	// rules, and put back before anything is checked against the whole body.
+	tables := map[string]any{}
+	var tableText string
+	report, _ := lookup(tree, "data", "reportData", "report").(map[string]any)
+	if r.kill && report != nil {
+		own := &redactor{rules: r.gameRules}
+		for _, field := range []string{"masterData", "phases"} {
+			if v, has := report[field]; has {
+				tables[field] = own.walk(v)
+				delete(report, field)
+			}
+		}
+		var err error
+		if tableText, err = encode(tables); err != nil {
+			return nil, err
+		}
+		for _, row := range gather(tree, strings.Split(killTargets, ".")) {
+			if m, ok := row.(map[string]any); ok && !gameTarget(m) {
+				m["name"] = FakeTarget
+			}
+		}
+	}
 	tree = r.walk(tree)
 	// The budget snapshot is the one value that differs on every recording
 	// and means nothing offline; pinned, so a re-record touches only what
@@ -338,16 +399,24 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 		}
 	}
 
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(tree); err != nil {
+	text, err := encode(tree)
+	if err != nil {
 		return nil, err
 	}
-	text := strings.TrimSuffix(out.String(), "\n")
-	for _, rule := range r.rules {
-		if _, n := replaceWord(text, rule.real, ""); n > 0 {
-			return nil, fmt.Errorf("fixture: %s survived redaction; refusing to write", rule.kind)
+	for _, check := range []struct {
+		text  string
+		rules []rule
+	}{{text, r.rules}, {tableText, r.gameRules}} {
+		for _, rule := range check.rules {
+			if _, n := replaceWord(check.text, rule.real, ""); n > 0 {
+				return nil, fmt.Errorf("fixture: %s survived redaction; refusing to write", rule.kind)
+			}
+		}
+	}
+	if len(tables) > 0 {
+		maps.Copy(report, tables)
+		if text, err = encode(tree); err != nil {
+			return nil, err
 		}
 	}
 	// The check above can only fail on a value there was already a rule for,
@@ -359,6 +428,17 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(text), nil
+}
+
+// encode writes a tree compactly, the way a recording is kept.
+func encode(tree any) (string, error) {
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(tree); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(out.String(), "\n"), nil
 }
 
 // walk applies every rule to every string in the tree, and handles the two

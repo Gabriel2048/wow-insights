@@ -81,6 +81,10 @@ type Knowledge struct {
 	// at the tightest threshold, as a scatter of one-second pauses through
 	// otherwise perfect casting.
 	BaseCasts map[int]BaseCast
+
+	// Coaching is what a plan for a boss needs to know about the spec that
+	// its logs cannot say.
+	Coaching Coaching
 }
 
 // BaseCast is how long one spell occupies the player before the next can

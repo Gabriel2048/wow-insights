@@ -98,4 +98,35 @@ var fireMage = Knowledge{
 			Instant: []string{"Glorious Incandescence"},
 		},
 	},
+
+	// Checked for Season 2 (patch 12.1.5), December 2026. The type's doc
+	// comment says what to look at when a season changes.
+	Coaching: Coaching{
+		Cooldown: CoachedCooldown{Ability: Ability{190319, "Combustion"}, Lasts: 14 * time.Second},
+		First: FirstUse{
+			BelowHealth: 90,
+			Why:         "While the boss is above 90% health, Fireball and Pyroblast always crit anyway (Firestarter), so Combustion adds little.",
+		},
+		Ready: []ReadyWith{{
+			Ability: Ability{153561, "Meteor"},
+			Before:  4 * time.Second,
+			After:   6 * time.Second,
+			Why:     "Any later and Meteor lands when Combustion is nearly over.",
+		}},
+		Save: []Saved{{
+			Ability: Ability{108853, "Fire Blast"},
+			Why:     "Inside Combustion, each Fire Blast makes the next Pyroblast instant.",
+		}},
+		Potions: Potions{
+			Any: []Ability{
+				{1236616, "Light's Potential"},
+				{1236994, "Potion of Recklessness"},
+				{1236998, "Draught of Rampant Abandon"},
+			},
+			Why: "The potion should cover both the guaranteed crits above 90% health and the Combustion right after them.",
+		},
+		WhileMoving: []Ability{{2948, "Scorch"}, {108853, "Fire Blast"}},
+		ShowsTarget: []Ability{{11366, "Pyroblast"}, {133, "Fireball"}, {2948, "Scorch"}, {108853, "Fire Blast"}},
+		ShowsHealth: Ability{11366, "Pyroblast"},
+	},
 }

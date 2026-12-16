@@ -36,6 +36,12 @@ const (
 	// it to the next — which makes this the one cache here with a real hit
 	// rate across different subjects.
 	peerTTL = 24 * time.Hour
+	// killTTL is how long better players' kills of a boss are kept, and the
+	// rankings they were found on with them. A plan is made from 12 to 24 of
+	// them at about five points each, and the first player to open a boss pays
+	// for everyone that day. The cost is that a kill logged since is not in
+	// the plan until tomorrow.
+	killTTL = 24 * time.Hour
 	// missTTL is how long "there is no such report" is remembered. Long
 	// enough to absorb a typo being retried, short enough that a report
 	// uploaded a moment later is found.
@@ -60,10 +66,15 @@ const (
 	// maxPeers bounds other players' pulls. Each is a few hundred casts —
 	// tens of kilobytes — and a comparison is fifteen of them.
 	maxPeers = 64
+	// maxKills bounds better players' kills. One was measured at
+	// about 230 KiB, so this is some 60 MB when full, and it has to be
+	// roomy for the day to mean anything: ten bosses on two difficulties at
+	// twelve kills each are 240.
+	maxKills = 256
 )
 
 // source is the slice of the client the cache decorates, declared here by
-// the consumer of it rather than beside *Client. It is the same three methods
+// the consumer of it rather than beside *Client. It covers the methods
 // internal/web asks for, which is why a *Cache can stand where a *Client does
 // without either package knowing about the other's interface.
 type source interface {
@@ -71,6 +82,7 @@ type source interface {
 	FightDetail(ctx context.Context, code string, fightID int) (*FightDetail, error)
 	Timeline(ctx context.Context, code string, fight Fight, sourceID int, know knowledge.Knowledge) (*Timeline, error)
 	cohortSource
+	killSource
 }
 
 // Cache remembers what the API has already been asked, so that a second look
@@ -100,7 +112,7 @@ type Cache struct {
 	// The lifetimes, as fields rather than the constants, so a test can
 	// prove that an entry expires without sleeping through a minute of it.
 	// Nothing else sets them.
-	reportTTL, fightTTL, timelineTTL, rankingsTTL, peerTTL time.Duration
+	reportTTL, fightTTL, timelineTTL, rankingsTTL, peerTTL, killTTL time.Duration
 
 	reports   *store[string, *Report]
 	fights    *store[fightKey, *FightDetail]
@@ -108,6 +120,9 @@ type Cache struct {
 	// The two halves of a cohort, cached apart because they age apart.
 	rankings *store[rankingsKey, []rankedPeer]
 	peers    *store[PullRef, *Peer]
+	// And the two halves of a plan's kills, which are kept alike.
+	killRanks *store[rankingsKey, rankedPage]
+	kills     *store[killKey, killAnswer]
 
 	mu   sync.Mutex
 	hits int
@@ -121,6 +136,22 @@ type rankingsKey struct {
 	encounter, difficulty int
 	class, spec           string
 	bracket, page         int
+	partition             int // zero for the current one
+}
+
+// killKey is one kill under one version of the spec's tables, which decide
+// what is read from it.
+type killKey struct {
+	pull      PullRef
+	knowledge string
+}
+
+// killAnswer is a kill, or why it cannot be read. The second is kept as long
+// as the first: a private report asked for again every half minute would cost
+// a point each time and say the same thing.
+type killAnswer struct {
+	pull       *BossPull
+	unreadable error
 }
 
 type fightKey struct {
@@ -137,7 +168,7 @@ type timelineKey struct {
 }
 
 // NewCache wraps a client. Nothing else about the client changes: the cache
-// satisfies the same three methods, so whatever held a *Client can hold this.
+// satisfies the same methods, so whatever held a *Client can hold this.
 func NewCache(src source) *Cache {
 	return &Cache{
 		src:         src,
@@ -146,6 +177,7 @@ func NewCache(src source) *Cache {
 		timelineTTL: timelineTTL,
 		rankingsTTL: rankingsTTL,
 		peerTTL:     peerTTL,
+		killTTL:     killTTL,
 
 		reports:   newStore[string, *Report](maxEntries),
 		fights:    newStore[fightKey, *FightDetail](maxEntries),
@@ -153,7 +185,9 @@ func NewCache(src source) *Cache {
 		rankings:  newStore[rankingsKey, []rankedPeer](maxEntries),
 		// A peer's pull is a few hundred casts, tens of kilobytes; two
 		// cohorts are fifteen of them, so this holds a handful of bosses.
-		peers: newStore[PullRef, *Peer](maxPeers),
+		peers:     newStore[PullRef, *Peer](maxPeers),
+		killRanks: newStore[rankingsKey, rankedPage](maxEntries),
+		kills:     newStore[killKey, killAnswer](maxKills),
 	}
 }
 
@@ -245,8 +279,7 @@ func (c *Cache) Cohort(ctx context.Context, q CohortQuery) (*Cohort, error) {
 }
 
 func (c *Cache) rankingsPage(ctx context.Context, q CohortQuery, page int) ([]rankedPeer, error) {
-	key := rankingsKey{q.Encounter, q.Difficulty, q.Class, q.Spec, q.Bracket, page}
-	v, hit, err := c.rankings.do(ctx, key, func(ctx context.Context) ([]rankedPeer, time.Duration, error) {
+	v, hit, err := c.rankings.do(ctx, q.rankingsKey(page), func(ctx context.Context) ([]rankedPeer, time.Duration, error) {
 		rows, err := c.src.rankingsPage(ctx, q, page)
 		return rows, c.rankingsTTL, err
 	})
@@ -270,6 +303,36 @@ func (c *Cache) peerPull(ctx context.Context, p rankedPeer) (*Peer, error) {
 	out := *v
 	out.Rank, out.ItemLevel, out.DPS = p.rank, p.itemLevel, p.dps
 	return &out, nil
+}
+
+// Kills reads better players' kills from cached rankings and cached pulls.
+func (c *Cache) Kills(ctx context.Context, q KillQuery, know knowledge.Knowledge) (*KillSet, error) {
+	return readKills(ctx, c, q, know)
+}
+
+func (c *Cache) killRankings(ctx context.Context, q KillQuery, partition int) (rankedPage, error) {
+	v, hit, err := c.killRanks.do(ctx, q.rankingsKey(partition), func(ctx context.Context) (rankedPage, time.Duration, error) {
+		page, err := c.src.killRankings(ctx, q, partition)
+		return page, c.killTTL, err
+	})
+	c.note(hit)
+	return v, err
+}
+
+func (c *Cache) killPull(ctx context.Context, r rankedPeer, know knowledge.Knowledge) (*BossPull, error) {
+	key := killKey{pull: r.ref, knowledge: know.Version()}
+	v, hit, err := c.kills.do(ctx, key, func(ctx context.Context) (killAnswer, time.Duration, error) {
+		pull, err := c.src.killPull(ctx, r, know)
+		if unreadable(err) {
+			return killAnswer{unreadable: err}, c.killTTL, nil
+		}
+		return killAnswer{pull: pull}, c.killTTL, err
+	})
+	c.note(hit)
+	if err != nil {
+		return nil, err
+	}
+	return v.pull, v.unreadable
 }
 
 // cacheableFailure reports whether a failure is worth remembering. A report

@@ -159,6 +159,16 @@ func (e *APIError) onReport() bool {
 	return true
 }
 
+// archived reports whether the API withheld part of a report because it is
+// archived. That is not onReport: the report itself arrives, with its fights
+// and its names, and the error sits on each event stream.
+func archived(err error) bool {
+	apiErr, ok := Partial(err)
+	return ok && slices.ContainsFunc(apiErr.Messages, func(m string) bool {
+		return strings.Contains(strings.ToLower(m), "archived")
+	})
+}
+
 // keepBody trims and caps an upstream body for the log.
 func keepBody(b []byte) string {
 	s := strings.TrimSpace(string(b))

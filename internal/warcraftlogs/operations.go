@@ -133,11 +133,16 @@ var (
 	// asked for; any other bracket is one item level. Rows carry no actor id —
 	// only a name, a realm, a guild and the report their pull is in — which is
 	// why a peer's pull is then fetched by name.
-	rankingsOp = operation{"Rankings", `query Rankings($encounter: Int!, $difficulty: Int!, $className: String!, $specName: String!, $bracket: Int!, $page: Int!) {
+	//
+	// A season's rankings are split into partitions, usually one per patch.
+	// Leaving the variable out asks for the current one, and the zone's list
+	// says which came before it.
+	rankingsOp = operation{"Rankings", `query Rankings($encounter: Int!, $difficulty: Int!, $className: String!, $specName: String!, $bracket: Int!, $page: Int!, $partition: Int) {
   ` + budgetFragment + `
   worldData { encounter(id: $encounter) {
+    zone { partitions { id default } }
     characterRankings(className: $className, specName: $specName, difficulty: $difficulty,
-                      metric: dps, bracket: $bracket, page: $page)
+                      metric: dps, bracket: $bracket, page: $page, partition: $partition)
   } }
 }`}
 
@@ -154,6 +159,31 @@ var (
   } }
 }`}
 
+	// killOp is a better player's kill, with what a plan for the boss needs, in
+	// one request: measured at about five points. The boss casts are not
+	// filtered to the boss, because the ids a filter needs are in the same
+	// answer; the adds' are dropped here instead. Health is one spell's hits
+	// with their resources, which is far smaller than every hit, and a spec
+	// that names no such spell skips the field.
+	killOp = operation{"Kill", `query Kill($code: String!, $id: Int!, $filter: String!, $start: Float!, $end: Float!,
+            $health: String, $withHealth: Boolean!) {
+  ` + budgetFragment + `
+  reportData { report(code: $code) {
+    casts: events(dataType: Casts, fightIDs: [$id], filterExpression: $filter, limit: 10000) { data nextPageTimestamp }
+    bossCasts: events(dataType: Casts, fightIDs: [$id], hostilityType: Enemies, limit: 10000) { data nextPageTimestamp }
+    damage: graph(dataType: DamageDone, fightIDs: [$id], filterExpression: $filter, viewBy: Target,
+                  startTime: $start, endTime: $end)
+    health: events(dataType: DamageDone, fightIDs: [$id], filterExpression: $health,
+                   includeResources: true, limit: 10000) @include(if: $withHealth) { data nextPageTimestamp }
+    fights(fightIDs: [$id]) { encounterID startTime endTime phaseTransitions { id startTime } }
+    phases { encounterID phases { id name isIntermission } }
+    masterData {
+      abilities { gameID name }
+      npcs: actors(type: "NPC") { id name subType gameID }
+    }
+  } }
+}`}
+
 	castPageOp = operation{"CastPage", `query CastPage($code: String!, $id: Int!, $source: Int!, $start: Float!, $end: Float!) {
   ` + budgetFragment + `
   reportData { report(code: $code) {
@@ -164,7 +194,7 @@ var (
 )
 
 // operations lists every document, for the tests that hold them to the rules.
-var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timelineOp, castPageOp, rankingsOp, peerOp}
+var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timelineOp, castPageOp, rankingsOp, peerOp, killOp}
 
 // expensive names the operations the budget guard applies to: the ones that
 // cost real points. A report's fight list and its master data are cheap and
@@ -175,7 +205,7 @@ var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timel
 // for when the hour is nearly spent, not the page the player is looking at.
 func (op operation) expensive() bool {
 	switch op.name {
-	case fightOp.name, timelineOp.name, castPageOp.name, rankingsOp.name, peerOp.name:
+	case fightOp.name, timelineOp.name, castPageOp.name, rankingsOp.name, peerOp.name, killOp.name:
 		return true
 	}
 	return false

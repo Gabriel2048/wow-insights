@@ -53,10 +53,12 @@ var knownFields = []string{
 	"data.reportData.report.cooldowns",
 	"data.reportData.report.raidCDs",
 	"data.reportData.report.bossCasts",
+	"data.reportData.report.health",
 	// A rankings page: other players' pulls of one boss. Everything under it
 	// is this file's business from here on, which is why every field in it
 	// that carries a person is named in identityFields below.
 	"data.worldData.encounter.characterRankings",
+	"data.worldData.encounter.zone.partitions",
 	"errors",
 }
 
@@ -107,7 +109,7 @@ var notPeople = []string{"Boss", "NPC", "Pet"}
 // is the shape the whole issue is about: the old refusal could not see it,
 // because a recording with no master data produced no rules and therefore had
 // nothing that could survive.
-var eventStreams = []string{"casts", "lust", "procs", "cooldowns", "raidCDs", "bossCasts"}
+var eventStreams = []string{"casts", "lust", "procs", "cooldowns", "raidCDs", "bossCasts", "health"}
 
 // inlinedActors reports the event streams whose rows carry an actor object
 // rather than an id.
@@ -171,13 +173,32 @@ func (r *redactor) verify(tree any) error {
 			}
 		}
 	}
+	if r.kill {
+		for _, row := range gather(tree, strings.Split(killTargets, ".")) {
+			m, _ := row.(map[string]any)
+			if name, _ := m["name"].(string); !gameTarget(m) && name != "" && !r.isPseudonym(name) {
+				return fmt.Errorf("fixture: a kill's damage names a target who is a player; refusing to write")
+			}
+		}
+	}
 	return nil
+}
+
+// killTargets are the lines of a kill's damage graph, one per target.
+const killTargets = "data.reportData.report.damage.data.series.*"
+
+// gameTarget reports whether a line of a damage graph is about something the
+// game named. A raid-mate under mind control is a target too, and their line
+// carries their class as its type.
+func gameTarget(line map[string]any) bool {
+	kind, _ := line["type"].(string)
+	return kind == "NPC" || kind == "Boss" || kind == "Total"
 }
 
 // isPseudonym reports whether a value is one this package invented. Anything
 // else in an identity field is somebody's.
 func (r *redactor) isPseudonym(s string) bool {
-	if s == FakeCode || s == FakeOwner || s == FakeTitle || s == FakePet {
+	if s == FakeCode || s == FakeOwner || s == FakeTitle || s == FakePet || s == FakeTarget {
 		return true
 	}
 	// A recording holding more than one report numbers them from FakeCode.

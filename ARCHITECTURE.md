@@ -172,6 +172,10 @@ decoded response; `Report` is deliberately not, being one query and a nil check.
 aura and cooldown windows, phases — and its doc comments carry the reasoning behind each
 heuristic. Read them before changing a builder.
 
+`BossPull` is one player's pull of a boss with what comparing pulls needs, made by the same
+builders as a page's `Timeline`. It is the only type in which other players' pulls leave the
+package, beside `Peer`, and like `Peer` it has no field that could name one.
+
 ## 3. What happens on a fight page request
 
 The one path that exercises everything. `Report` (the index page) is the same shape with

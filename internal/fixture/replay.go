@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Replay is an http.RoundTripper that answers the client from a recorded
@@ -121,7 +122,7 @@ func (r *Replay) RoundTrip(req *http.Request) (*http.Response, error) {
 	// the app asks for them by those. Whether one was recorded is the file's
 	// business below, and a missing one is an error there rather than a
 	// "not found" the page would pass off as the peer's report being gone.
-	if code, ok := body.Variables["code"].(string); ok && code != r.code && body.OperationName != "Peer" {
+	if code, ok := body.Variables["code"].(string); ok && code != r.code && !othersPull(body.OperationName) {
 		return respond(req, `{"data":{"reportData":{"report":null}}}`), nil
 	}
 	k, err := key(body.OperationName, body.Variables)
@@ -137,6 +138,13 @@ func (r *Replay) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	return respond(req, string(data)), nil
+}
+
+// othersPull reports whether an operation reads another player's pull, which
+// is in a report of theirs. It takes the name as a request or a key spells it.
+func othersPull(op string) bool {
+	op = strings.ToLower(op)
+	return op == "peer" || op == "kill"
 }
 
 func respond(req *http.Request, body string) *http.Response {

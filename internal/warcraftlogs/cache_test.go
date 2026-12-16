@@ -24,6 +24,27 @@ type fakeSource struct {
 	pages, pulls atomic.Int32
 	rows         func(q CohortQuery) ([]rankedPeer, error)
 	pull         func(p rankedPeer) (*Peer, error)
+
+	// The two halves of reading kills.
+	killPages, killPulls atomic.Int32
+	ranked               func(partition int) (rankedPage, error)
+	kill                 func(r rankedPeer) (*BossPull, error)
+}
+
+func (f *fakeSource) killRankings(_ context.Context, _ KillQuery, partition int) (rankedPage, error) {
+	f.killPages.Add(1)
+	if f.ranked != nil {
+		return f.ranked(partition)
+	}
+	return rankedPage{}, nil
+}
+
+func (f *fakeSource) killPull(_ context.Context, r rankedPeer, _ knowledge.Knowledge) (*BossPull, error) {
+	f.killPulls.Add(1)
+	if f.kill != nil {
+		return f.kill(r)
+	}
+	return &BossPull{Duration: 5 * time.Minute, Killed: true}, nil
 }
 
 func (f *fakeSource) rankingsPage(_ context.Context, q CohortQuery, _ int) ([]rankedPeer, error) {
