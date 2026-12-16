@@ -523,17 +523,21 @@ decision.
 Propose them as a batch, together with any changes to the children the owner already
 created; create or change them only after the owner's OK, as sub-issues of the feature.
 No child is branched before the technical green light, whoever created it. Each is one pull request, sized by the rules in the skill, and its body carries,
-besides context, scope, acceptance criteria, what is out of scope and what it depends on:
+besides context, scope, acceptance criteria, what is out of scope and what it depends on,
+the same three sections as the feature, each scoped to what this child delivers:
 
 ```
-## Product slice
+## Product
 Which players it is for, what it lets them see or do, the behaviour.
-## Technical slice
-Packages, operations, templates and types it touches, with the design sections;
-dependencies on other children; risks.
+## Technical design
+Packages, operations, templates and types it touches, with the feature's design
+sections they come from; dependencies on other children; risks.
 ## Test cases
 The cases at this child's level, and the feature cases it makes runnable.
 ```
+
+They live in the child's body, not in comments: a child's slice is settled at the green
+light, and a change to it is proposed on the feature first.
 
 Before opening a child's pull request, run its cases. If one failed or has no result, say
 so in the pull request and let the owner decide: run it, fix it, leave it open, or waive
@@ -564,7 +568,8 @@ Planning and building happen in separate Claude Code sessions, started from the 
   ```
 
   Children that do not depend on each other can run at once, each in its own terminal.
-- **Before branching, a child session reads the whole plan:** its own issue, then the
+- **Before branching, a child session reads the whole plan:** its own issue, whose body
+  holds the child's `## Product`, `## Technical design` and `## Test cases`; then the
   feature's body and every comment on it — `## Product`, `## Technical design`,
   `## Test cases`, and `## Proposed ARCHITECTURE.md` when there is one — and the decision
   records they link. `wi.sh show` prints no comments; use
