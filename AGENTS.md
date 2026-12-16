@@ -6,6 +6,8 @@ edit. `CLAUDE.md` points here; there is no second copy.
 **Start here.** `./scripts/check.sh` is the gate; run it before every push. `ARCHITECTURE.md`
 is the map; read it before the code. The board and the issue → branch → pull request
 lifecycle are in `.claude/skills/work-items/SKILL.md`. Never push to `main`, never merge.
+A parent issue is planned with the owner before any child is built; see *Planning a
+parent issue* at the end.
 
 ## The gate
 
@@ -325,3 +327,166 @@ Branches are `{issue-number}-{slug}` and are always created through
 `gh issue develop --name`, which is what establishes GitHub's linked-branch relation.
 `git checkout -b` produces the same name with no link. See
 `docs/decisions/2026-09-10-work-item-and-branch-conventions.md`.
+
+## Planning a parent issue
+
+A parent issue — work too big for one pull request, such as #2, #7 or #60 — is planned
+with the owner before any child is built. Planning shapes the result more than anything
+after it, so it takes the time it needs. Work as a colleague while doing it: judge what is
+proposed, push back or suggest another approach where it makes sense, and recommend. Not
+adversarial on every claim, and not a note-taker either.
+
+A single issue that fits one pull request skips all of this and follows the lifecycle in
+the skill. A parent already in progress is not retrofitted unless the owner asks; the
+process starts when a parent is next picked up. See
+`docs/decisions/2026-12-16-plan-parent-issues-before-building.md`.
+
+### Where the plan lives
+
+On the parent issue, so it survives any one conversation and a fresh session can carry on
+from it alone:
+
+- **The body is the plan:** goal, constraints, **Checkpoints**, **Plan** (order of the
+  children, dependencies, what can run in parallel), a **Decisions** table (decision, why,
+  what was rejected, where it came from) and **Open questions**. Keep it current and high
+  level. Change it only after the owner agrees to the change.
+- **Three comments, each edited in place:** one starting `## Product`, one
+  `## Technical design`, one `## Test cases`. Link them from the body. Edit the comment
+  rather than adding a new one, so there is one current version; GitHub keeps the edit
+  history.
+
+The issue is public. **No real player data in an issue body or comment** — the rule in
+*Non-negotiables* holds here as everywhere: `ExampleReport123`, `Testmage`, a fight
+described by boss and difficulty.
+
+A decision that spans files or constrains future work still gets a record in
+`docs/decisions/`, in the pull request that first relies on it; the Decisions table links
+to it.
+
+### 1. First contact
+
+Before asking anything, read: the parent's body and comments, its sub-issues, every
+linked issue and pull request, the decision records, `ARCHITECTURE.md` and the code it
+touches, on the latest `main`. Then give the owner a draft of the product points below,
+each marked **confirmed**, **inferred** or **unknown**, with the specific gaps. Ask only
+what the sources leave open.
+
+### 2. Product track
+
+By the end, the `## Product` comment says:
+
+- **a. Why:** the value for a player and for the project, and how success is judged.
+  Mark what is assumed.
+- **b. Who it is for:** which players — spec, content, how experienced — and what they
+  already know of Warcraft Logs. Picture them using it.
+- **c. The problem:** what they struggle with today, and how they cope now.
+- **d. The solution:** what the issue says and where it is loose. Loose parts are decided
+  now: propose, discuss, decide.
+- **e. The page:** what the player sees and where. Decide the loose parts now, or name
+  when they will be.
+- **f. Scope:** what is in, and what is deliberately out, with the reason.
+- **g. How we will know it works:** the parent-level cases in `## Test cases`, in a
+  player's words and with no technical detail. Propose a first set and ask the owner which
+  situation they would try first to break it. A goal nobody can think of a check for is
+  not clear yet.
+
+When a product choice hinges on feasibility or cost, read the code now rather than wait
+for the technical track.
+
+**Product sign-off** is the owner's alone: they confirm a–g, and every remaining unknown
+gets an agreed handling — decide now, decide later with a named moment, or accept the
+risk. Record it under Checkpoints with the date and what was agreed.
+
+### 3. Technical track
+
+By the end, the `## Technical design` comment says:
+
+1. **Feasibility and cost.** Can it be built, and what does it cost to run: Warcraft Logs
+   points per page view against the shared hourly budget, Anthropic requests per
+   analysis. If a product decision should change, say so early; that goes back to the
+   owner and is recorded.
+2. **The code involved:** packages, types, GraphQL operations, templates, with file paths
+   and the commit read.
+3. **The design:** new types and their package, new operations, what the page shows and
+   which template draws it, and a Mermaid diagram of the flow when there is one. Name every
+   structural change (see *Where the code lives*) and every decision record it contradicts;
+   agreeing the design is agreeing those.
+4. **The test plan:** every case made runnable (below), and cases for what the design puts
+   at risk — pages that go through the changed code, a spec nobody has authored, a pull
+   with no findings, Warcraft Logs or the model being down.
+5. **Confidence:** every risk and unknown, each with an agreed handling: a spike, a
+   decision, or a moment to decide it. A spike that would settle a risk happens now.
+
+**Technical green light** is the owner's alone, after they agree to the design, the test
+cases and the handling of every unknown. Record it under Checkpoints. **No child is
+branched before it.**
+
+### Test cases
+
+Checks on the running app, agreed while planning and run along the way, so that "done"
+means the goal was met, not only that the pull requests merged. Go tests belong to each
+pull request; a case does not repeat what they already prove.
+
+- **Level.** The lowest level where the result can be seen. *Parent:* the few journeys
+  that show the goal is met. *Child:* its acceptance criteria.
+- **Every goal and acceptance criterion has a case, and every case names the one it
+  proves.** A few cases that would really fail beat a matrix.
+- **Who runs it.** An agent runs what shows on `go run ./cmd/dev/serve-recorded`. The
+  owner runs what needs live Warcraft Logs data, credentials, or their judgement — whether
+  a sentence would make sense to a player, whether the page reads well. Model output
+  varies, so a coaching case says how many runs and what counts as passing.
+- **What a case needs that does not exist yet is planned work.** A new recording in
+  particular: only the owner records, so the case names the fight and actor ids it needs
+  (see *Running it*), and the child that needs it says so.
+
+Each case in `## Test cases`:
+
+```
+### T1 - <what a player achieves, in one line>
+- Proves: <goal in Product, or the child's acceptance criterion>
+- Level: parent | #<child>
+- Run by: agent | owner
+- Needs: <children that must be in, a recording, a key>
+- Steps: <numbered, through the page where there is one>
+- Expected: <what is visible, and where else to look>
+- Today: <what happens before the change, when that can be shown>
+```
+
+"Today" matters for a case about an existing problem: seeing it fail first shows the case
+can catch it.
+
+Under the cases, a **Results** table: date, case, passed / failed / blocked / waived, who
+ran it, the commit, what was seen. **Record every run right after it**, and in the
+Verification section of the pull request that ran it. Never report a case as passed that
+was not run on that commit. Only the owner waives a case, and the row says why. A failed
+case in scope is fixed in its child and run again; both rows stay. A case that turns out
+to be wrong goes to the owner. A new or changed case is proposed on the parent, like a
+decision.
+
+### Children
+
+Propose them as a batch; create them only after the owner's OK, as sub-issues of the
+parent. Each is one pull request, sized by the rules in the skill, and its body carries,
+besides context, scope, acceptance criteria, what is out of scope and what it depends on:
+
+```
+## Product slice
+Who it is for, the problem it solves for them, the behaviour.
+## Technical slice
+Packages, operations, templates and types it touches, with the design sections;
+dependencies on other children; risks.
+## Test cases
+The cases at this child's level, and the parent cases it makes runnable.
+```
+
+Before opening a child's pull request, run its cases. If one failed or has no result, say
+so in the pull request and let the owner decide: run it, fix it, leave it open, or waive
+it.
+
+After the owner merges a child, the implementation summary the skill asks for goes on the
+child as usual, and a short note goes on the parent: what landed, decisions that matter
+beyond the child, which parent cases are now runnable. Propose any change it implies to
+the parent's body; make it once the owner agrees.
+
+**A parent is done when its parent-level cases have passed or been waived by the owner**,
+not when its last child merges. The owner closes it.
