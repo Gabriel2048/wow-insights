@@ -89,6 +89,7 @@ func (s *Server) serve(ctx context.Context, ln net.Listener) error {
 	// have to be told to stop whether or not the listener drained cleanly;
 	// returning first would walk out of main with them still running.
 	s.jobs.stop(drain, s.log)
+	s.plans.stop(drain, s.log)
 	if shutdownErr != nil {
 		// The budget ran out with requests still in flight; they are cut off
 		// now, which is what would have happened at t=0 without Shutdown.

@@ -66,6 +66,8 @@ var knownFields = []string{
 	// that carries a person is named in identityFields below.
 	"data.worldData.encounter.characterRankings",
 	"data.worldData.encounter.zone.partitions",
+	// Every raid and its bosses, all of it the game's.
+	"data.worldData.expansions",
 	"errors",
 }
 

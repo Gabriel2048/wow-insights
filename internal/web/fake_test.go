@@ -25,6 +25,22 @@ type fakeWCL struct {
 	cohort      func(ctx context.Context, q warcraftlogs.CohortQuery) (*warcraftlogs.Cohort, error)
 	nights      func(ctx context.Context, q warcraftlogs.NightsQuery) (*warcraftlogs.Nights, error)
 	nightPulls  func(ctx context.Context, n warcraftlogs.Night, know knowledge.Knowledge) ([]warcraftlogs.NightPull, error)
+	kills       func(ctx context.Context, q warcraftlogs.KillQuery, know knowledge.Knowledge) (*warcraftlogs.KillSet, error)
+	raids       func(ctx context.Context) ([]warcraftlogs.Raid, error)
+}
+
+func (f fakeWCL) Kills(ctx context.Context, q warcraftlogs.KillQuery, know knowledge.Knowledge) (*warcraftlogs.KillSet, error) {
+	if f.kills == nil {
+		return nil, errNotStubbed
+	}
+	return f.kills(ctx, q, know)
+}
+
+func (f fakeWCL) Raids(ctx context.Context) ([]warcraftlogs.Raid, error) {
+	if f.raids == nil {
+		return nil, errNotStubbed
+	}
+	return f.raids(ctx)
 }
 
 func (f fakeWCL) Nights(ctx context.Context, q warcraftlogs.NightsQuery) (*warcraftlogs.Nights, error) {

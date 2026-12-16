@@ -22,10 +22,10 @@ flowchart LR
     zam["wow.zamimg.com/js/tooltips.js<br/>unversioned, no SRI"]
     claude["Anthropic Messages API<br/>/v1/messages, claude-opus-5<br/>optional: no key, no prose"]
 
-    user -->|"GET /?url=…<br/>GET /report/{code}/fight/{id}?player={actor}<br/>GET /report/{code}/fight/{id}/analysis?player={actor}<br/>POST the same, to start the analysis<br/>GET /healthz"| app
+    user -->|"GET /?url=…<br/>GET /report/{code}/fight/{id}?player={actor}<br/>GET /report/{code}/fight/{id}/analysis?player={actor}<br/>POST the same, to start the analysis<br/>GET and POST /boss/{encounter}/{difficulty}/{class}/{spec}, the plan for a boss<br/>GET /healthz"| app
     app -->|"client-credentials token, cached until expiry,<br/>one fetch shared by concurrent callers"| oauth
     app -->|"one query per page section, every page view"| api
-    user -.->|"loaded by every fight page"| zam
+    user -.->|"loaded by every fight page and boss page"| zam
     app -->|"one request per analysis that found something,<br/>carrying a fact sheet with no player in it"| claude
     app -->|"GET /static/{hash}/…<br/>the stylesheet and the script, cached for a year"| user
 ```
@@ -38,6 +38,12 @@ flowchart LR
   reported errors on is never cached at all.
 - The tooltips script is the only third-party code that executes, and it runs with full
   origin privileges in the browser. It constrains any Content-Security-Policy work (#7).
+- **The plan for a boss reads many pulls, and only in a job.** It comes from 12 better
+  players' kills, or 24 where they start on different bosses, about five points each and
+  kept for a day. The rankings they were found on are kept for an hour, so a new kill can
+  join the plan the same day. A first open costs about 60 points, or 120, so a `GET` never
+  starts it. What a `GET` may ask for is the list of raids, about five points once a day: the
+  front page links to the plans by it.
 - **The Anthropic API is the only destination that is not Warcraft Logs, and the only one
   this app sends its own content to.** It is asked one question — how should these findings
   read? — about an analysis that is already complete, and only when that analysis found
@@ -105,6 +111,8 @@ flowchart TB
     coach --> knowledge
     web --> warcraftlogs
     web --> view
+    web -->|"BuildPlan"| boss
+    view --> boss
     view --> warcraftlogs
     boss --> warcraftlogs
     boss -->|"the spec's facts"| knowledge
@@ -141,8 +149,9 @@ the page is one `Lane` of `Bar`s packed by one function and drawn by one templat
 when to press the big cooldown, what to hit, what to watch for and why. Nothing in it is
 written for one boss or one season: timings, targets, cues and reasons come out of the
 kills, and what a spec needs to add — the first Combustion waits for 90% health — is a few
-facts in `internal/knowledge`, each with its reason. It does no I/O and draws nothing. No
-page uses it yet; that is #103. The thresholds are argued in
+facts in `internal/knowledge`, each with its reason. It does no I/O and draws nothing:
+`internal/view` positions the plan against a typical kill, which is part of the plan. The
+thresholds are argued in
 `docs/decisions/2026-12-16-compare-with-better-players.md`.
 
 **Spec knowledge is data the analysis is handed, not globals it reads.** `internal/knowledge`
@@ -158,7 +167,7 @@ says so. Adding a spec is one file and one row in the table.
 
 | Seam | Declared in | What hangs on it |
 | --- | --- | --- |
-| `logsClient` — the six methods the handlers and their jobs call | `internal/web/server.go`, by the consumer | `fakeWCL` in tests; `warcraftlogs.Cache` in the shipped binary |
+| `logsClient` — the eight methods the handlers and their jobs call | `internal/web/server.go`, by the consumer | `fakeWCL` in tests; `warcraftlogs.Cache` in the shipped binary |
 | `writer` — the one method that words findings | `internal/web/server.go`, by the consumer | `*coach.Writer` when there is a key; nil otherwise, and nil is a working page |
 | `http.RoundTripper` under the client, via `WithTransport` | `internal/warcraftlogs/client.go` | the recorder and the replay in `internal/fixture` |
 | `http.RoundTripper` under the model, via `WithTransport` | `internal/coach/coach.go` | the fake wire in the coach tests, so the gate needs no key and no network |
@@ -255,7 +264,33 @@ That is the ceiling this exists to raise: the request deadline is a minute, and 
 that words the findings takes longer than that on its own. Shutdown drains it after
 `srv.Shutdown`, inside the *same* eight-second budget rather than a second one.
 
-**The job ends by asking the model to word what it found**, and only if it found
+**The plan for a boss is a job of the same kind, in a registry of its own.** The registry is
+generic over what names the work and what it produces, and the two share one set of slots,
+because the upstream they are polite to is one. A plan's key is the boss, the difficulty, the
+spec and the digest of its tables, all of it in the URL or in memory. The job reads twelve
+kills, then twice as many if those start on different bosses, and heroic ones if Mythic has
+too few. A job that failed is run again when somebody asks; one that finished is not.
+
+```mermaid
+sequenceDiagram
+    actor B as Browser
+    participant S as internal/web
+    participant J as job
+    participant C as warcraftlogs.Cache
+    participant P as internal/boss
+
+    B->>S: POST /boss/{encounter}/{difficulty}/{class}/{spec}
+    S->>J: start, or join the run already going
+    S->>B: 303 back to the same URL
+    J->>C: Kills(boss, spec): kept for a day, shared by everyone
+    J->>P: BuildPlan(kills, facts)
+    loop until done
+        B->>S: GET, Accept: application/json, answered from the registry
+    end
+    B->>S: GET: boss.html, the plan positioned by view.LayoutPlan
+```
+
+**The analysis ends by asking the model to word what it found**, and only if it found
 something. Nothing about that step may fail the job: the findings are computed and true
 before the model is asked, so a refusal, an outage, a rate limit, a key the API rejects,
 or an answer that does not survive validation all produce the same page with the

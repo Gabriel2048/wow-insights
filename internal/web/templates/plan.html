@@ -1,0 +1,67 @@
+{{/* When to press the cooldown: the rule, its reasons, the chart and the table.
+     Takes a view.BossPlan. The chart is a picture of the table and says nothing
+     the table does not, so a screen reader is sent to the table. */}}
+{{define "plan"}}
+<section class="plan">
+    <h2>When to press {{.Cooldown}}</h2>
+    <p class="todo"><strong>{{.Rule.Head}}</strong> {{.Rule.Text}}</p>
+    {{range .Notes}}
+    <p class="reason"><strong>{{.Head}}</strong> {{template "linked" .Text}}</p>
+    {{end}}
+    {{with .Counted}}<p class="hint">{{.}} The fight is drawn at the length of a typical kill.</p>{{end}}
+
+    {{with .Chart}}
+    <div class="scroll" tabindex="0" role="group" aria-label="{{$.Cooldown}} timings against the fight. The table below has the same numbers.">
+    <div class="chart">
+        <div class="row minutes"><span class="name"></span><div class="lane">
+            {{range .Minutes}}<span class="minute" style="left: {{printf "%.3f" .Percent}}%">{{.Label}}</span>{{end}}
+        </div></div>
+        {{if .Stages.Bars}}
+        <div class="row stages"><span class="name">Stages</span><div class="lane">{{template "bars" .Stages}}</div></div>
+        {{end}}
+        {{range .Watched}}
+        <div class="row"><span class="name">{{template "linked" .Ability}}</span><div class="lane">{{template "bars" .Casts}}</div></div>
+        {{end}}
+        <div class="row ranges"><span class="name"><strong>Better players</strong><br>aim for this</span><div class="lane">
+            {{template "bars" .Ranges}}
+            {{range .Aims}}
+            <span class="aim{{if .Vague}} vague{{end}}" style="left: {{printf "%.3f" .Percent}}%"><span>{{.Label}}</span></span>
+            {{end}}
+        </div></div>
+        <div class="row you"><span class="name"><strong>You</strong><br>no pulls yet</span><div class="lane"></div></div>
+    </div>
+    </div>
+    {{end}}
+
+    {{if .Rows}}
+    <div class="scroll" tabindex="0">
+    <table>
+        <thead><tr>
+            <th scope="col">{{.Cooldown}}</th>
+            <th scope="col">You, now</th>
+            <th scope="col">Better players, aim for</th>
+            <th scope="col">How long it sat ready</th>
+            <th scope="col">What to hit</th>
+            <th scope="col">What to watch for</th>
+        </tr></thead>
+        <tbody>
+        {{range .Rows}}
+        <tr>
+            <th scope="row">{{.Label}}</th>
+            <td>&ndash;</td>
+            <td><strong>{{.When}}</strong><span class="between">8 in 10: {{.Between}}</span></td>
+            <td class="sat">{{with .Sat}}{{.}}{{else}}&ndash;{{end}}</td>
+            <td>{{.Hit}}</td>
+            <td>{{template "linked" .Watch}}</td>
+        </tr>
+        {{end}}
+        </tbody>
+    </table>
+    </div>
+    {{end}}
+</section>
+{{end}}
+
+{{/* A sentence with at most one boss ability in it. The tooltip script turns
+     the link into the ability's own text. */}}
+{{define "linked"}}{{.Before}}{{if .Href}}<a class="ability" href="{{.Href}}" target="_blank" rel="noopener noreferrer">{{.Name}}</a>{{end}}{{.After}}{{end}}

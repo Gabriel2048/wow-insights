@@ -51,8 +51,37 @@ func (p Place) Hit() string {
 	return p.Target
 }
 
+// Between is the range 8 in 10 of them press in.
+func (p Place) Between() string {
+	s := clock(p.Low) + " to " + clock(p.High)
+	if p.Stage != "" {
+		s += " in"
+	}
+	return s
+}
+
+// Sat is how long it sat ready. Nothing is said of the first one, which was
+// ready all along, nor of a long wait where they don't agree: that would read
+// as advice to hold it.
+func (p Place) Sat() string {
+	switch {
+	case p.First, !p.Agreed() && p.Wait >= heldFrom:
+		return ""
+	case p.Wait < time.Second:
+		return "They press it at once"
+	}
+	return "They wait " + seconds(p.Wait)
+}
+
 // Watch is what to watch for.
 func (p Place) Watch() string {
+	if p.BelowHealth > 0 {
+		s := "Its health bar"
+		if p.HealthAt > 0 {
+			s += fmt.Sprintf(". Better players' raids got there at %s", clock(p.HealthAt))
+		}
+		return s
+	}
 	if p.Cue == nil {
 		return "No clear cue"
 	}

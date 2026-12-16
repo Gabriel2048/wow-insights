@@ -35,6 +35,10 @@ type logsClient interface {
 	// NightPulls reads one of them. Agreed on #100; the page is #105's.
 	Nights(ctx context.Context, q warcraftlogs.NightsQuery) (*warcraftlogs.Nights, error)
 	NightPulls(ctx context.Context, n warcraftlogs.Night, know knowledge.Knowledge) ([]warcraftlogs.NightPull, error)
+	// Kills is better players' kills of a boss, which a plan is made from, and
+	// Raids the bosses there are. Agreed on #100.
+	Kills(ctx context.Context, q warcraftlogs.KillQuery, know knowledge.Knowledge) (*warcraftlogs.KillSet, error)
+	Raids(ctx context.Context) ([]warcraftlogs.Raid, error)
 }
 
 // writer is the slice of the coaching model this package uses. Declared here,
@@ -56,7 +60,9 @@ type Server struct {
 	log *slog.Logger
 	// jobs owns the analyses running in the background. It is built by New
 	// so that its root context outlives every request.
-	jobs *registry
+	jobs *registry[jobKey, result]
+	// plans owns the same for bosses, in the same slots.
+	plans *registry[planKey, bossPlan]
 	// handlerDeadline is a field rather than the constant so a test can
 	// shorten it; nothing else sets it.
 	handlerDeadline time.Duration
@@ -95,6 +101,8 @@ func New(wcl logsClient, tpl *Templates, logger *slog.Logger, opts ...Option) *S
 		opt(s)
 	}
 	s.jobs = newRegistry(s.analyse)
+	s.plans = newRegistry(s.planBoss)
+	s.plans.slots = s.jobs.slots
 	return s
 }
 
@@ -106,6 +114,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /report/{code}/fight/{id}", s.fight)
 	mux.HandleFunc("GET /report/{code}/fight/{id}/analysis", s.analysis)
 	mux.HandleFunc("POST /report/{code}/fight/{id}/analysis", s.startAnalysis)
+	mux.HandleFunc("GET /boss/{encounter}/{difficulty}/{class}/{spec}", s.boss)
+	mux.HandleFunc("POST /boss/{encounter}/{difficulty}/{class}/{spec}", s.startPlan)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /static/{hash}/{name}", s.tpl.assets.serve)
 	return mux
@@ -154,6 +164,12 @@ type pageData struct {
 	URL    string
 	Report *warcraftlogs.Report
 	Error  string
+	// Raid is the current raid, whose bosses have a plan to open. It is there
+	// on a visit that asks for no report, and RaidProblem says why when it isn't.
+	Raid        *warcraftlogs.Raid
+	RaidProblem string
+	// Plans is who those plans can be for.
+	Plans []planFor
 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +193,9 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		} else {
 			data.Report = report
 		}
+	}
+	if data.URL == "" {
+		s.currentRaid(r, &data)
 	}
 	s.render(w, r, http.StatusOK, "index.html", data)
 }
@@ -231,14 +250,13 @@ func (s *Server) analysis(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.Player != nil {
 		if j, found := s.jobs.lookup(s.jobKeyFor(data)); found {
-			data.Analysis = analysisRunning
+			data.Analysis = j.state()
 			if j.finished() {
-				data.Analysis, data.Findings = analysisDone, j.result.findings
+				data.Findings = j.result.findings
 				data.Checks = j.result.checks
 				data.Notices = append(data.Notices, j.result.notices...)
 				if j.err != nil {
 					p := classify(j.err)
-					data.Analysis = analysisFailed
 					data.Notices = append(data.Notices, "The analysis did not finish. "+p.message)
 				}
 			}
@@ -251,14 +269,8 @@ func (s *Server) analysis(w http.ResponseWriter, r *http.Request) {
 func (s *Server) pollState(w http.ResponseWriter, r *http.Request) {
 	state := analysisIdle
 	if ref, ok := routeRef(r); ok {
-		if j, found := s.jobs.poll(ref); found {
-			state = analysisRunning
-			if j.finished() {
-				state = analysisDone
-				if j.err != nil {
-					state = analysisFailed
-				}
-			}
+		if j, found := s.jobs.poll(func(k jobKey) bool { return k.ref() == ref }); found {
+			state = j.state()
 		}
 	}
 	s.writeJSON(w, r, http.StatusOK, map[string]string{"state": string(state)})

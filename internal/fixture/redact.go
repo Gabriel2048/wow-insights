@@ -308,6 +308,17 @@ func (r *redactor) scopedTo(k string) *redactor {
 	if aboutOthers(k) {
 		return r
 	}
+	if k == "raids" {
+		// Nothing but the names of raids and bosses, going back years. A player
+		// or a realm that shares one is a coincidence, as in a kill's tables.
+		codes := &redactor{}
+		for _, rule := range r.rules {
+			if rule.kind == reportCode {
+				codes.rules = append(codes.rules, rule)
+			}
+		}
+		return codes
+	}
 	own := &redactor{targets: strings.HasPrefix(k, "pulldamage-")}
 	for _, rule := range r.rules {
 		if !rule.others {

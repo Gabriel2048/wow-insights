@@ -30,8 +30,15 @@ type fakeSource struct {
 	ranked               func(partition int) (rankedPage, error)
 	kill                 func(r rankedPeer) (*BossPull, error)
 
+	raidLists atomic.Int32
+
 	// Finding nights has a fake of its own, in nights_test.go.
 	nightSource
+}
+
+func (f *fakeSource) Raids(context.Context) ([]Raid, error) {
+	f.raidLists.Add(1)
+	return []Raid{{ID: 1, Name: "The Raid"}}, nil
 }
 
 func (f *fakeSource) killRankings(_ context.Context, _ KillQuery, partition int) (rankedPage, error) {

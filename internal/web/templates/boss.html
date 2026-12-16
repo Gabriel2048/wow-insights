@@ -1,0 +1,66 @@
+{{define "page"}}boss{{end}}
+{{define "title"}}{{.Boss}} &middot; plan &middot; wowinsight{{end}}
+{{define "content"}}
+<p><a href="/">&larr; All bosses</a></p>
+
+<h1>{{.Boss}}</h1>
+<p class="meta">{{.Difficulty}} &middot; {{.For.Title}} &middot; before your first pull</p>
+
+{{/* analysis.js waits on this element's state and reloads the page when the
+     work is over. */}}
+<div id="analysis" data-state="{{.State}}">
+{{range .Notices}}
+    <p class="notice">{{.}}</p>
+{{end}}
+
+{{with .Plan}}
+    <section class="from">
+    {{if $.Starts}}
+        <p>Which boss will you start on?{{if .Ready}} This plan comes from the {{.Kills}} of the {{$.Kills}} best
+           {{$.For.Title}} kills that started on {{.Start}}.{{end}}</p>
+        <nav aria-label="The boss you start on">
+        {{range $.Starts}}
+            <a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a>
+        {{end}}
+        </nav>
+    {{else if .Ready}}
+        <p>This plan comes from the {{.Kills}} best {{$.For.Title}} kills of this boss that could be read.</p>
+    {{end}}
+    </section>
+    {{template "plan" .}}
+    {{if .With.Rows}}{{template "with" .}}{{end}}
+{{end}}
+
+{{if not .Facts}}
+    <section class="empty">
+        <h2>There's no plan for {{.For.Title}} yet</h2>
+        <p>A plan needs a few facts about a specialization that no log shows, and nobody has written
+           them down for this one.</p>
+    </section>
+{{else if eq .State "running"}}
+    <section class="empty working">
+        <h2>Working on it</h2>
+        <p>Reading better players' kills of this boss. That can take a minute the first time, and
+           almost no time for whoever comes next today. This page updates itself; if it does not,
+           <a href="">reload</a>.</p>
+    </section>
+{{else if eq .State "failed"}}
+    <section class="empty">
+        <h2>That did not finish</h2>
+        <p>What went wrong is above.</p>
+        <form method="post"><button type="submit">Try again</button></form>
+    </section>
+{{else if ne .State "done"}}
+    <section class="empty">
+        <h2>See when better players press their big cooldown here</h2>
+        <p>This reads the best {{.For.Title}} kills of this boss and works out when to press it, what to
+           hit, what to watch for and why. It can take a minute, so it runs when you ask for it.</p>
+        <form method="post"><button type="submit">Make the plan</button></form>
+    </section>
+{{end}}
+</div>
+{{end}}
+{{define "scripts"}}
+<script src="{{asset "analysis.js"}}" defer></script>
+<script src="https://wow.zamimg.com/js/tooltips.js" defer></script>
+{{end}}

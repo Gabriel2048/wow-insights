@@ -343,6 +343,7 @@ func pageFixtures(t *testing.T) map[string]any {
 		"index.html":    pageData{},
 		"fight.html":    fullFightPage(),
 		"analysis.html": analysisPage(),
+		"boss.html":     bossPageData{Boss: "The Coiled Altar", Difficulty: "Mythic", Facts: true},
 		"error.html":    errorPageData{Status: 404, Message: "no"},
 	}
 	for _, page := range pages {

@@ -171,6 +171,13 @@ func run(args []string, stderr io.Writer) error {
 			return fmt.Errorf("better players' kills: %w", err)
 		}
 		fmt.Fprintf(stderr, "recorded %d better players' kills, %d could not be read\n", len(set.Kills), set.Skipped)
+		// The front page links to the plans by this list, and a plan takes its
+		// boss's name from it.
+		raids, err := wcl.Raids(ctx)
+		if err != nil {
+			return fmt.Errorf("the raids: %w", err)
+		}
+		fmt.Fprintf(stderr, "recorded the list of %d raids\n", len(raids))
 	}
 
 	// The recorder answers the search with this report alone, so this reads one

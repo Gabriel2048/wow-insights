@@ -215,15 +215,21 @@ func Layout(t *warcraftlogs.Timeline, o Options) *Timeline {
 	}
 
 	for _, b := range t.BossCasts {
-		href := fmt.Sprintf("https://www.wowhead.com/spell=%d", b.AbilityID)
-		if o.WowheadDifficulty != 0 {
-			href += fmt.Sprintf("?dd=%d", o.WowheadDifficulty)
-		}
-		v.Boss = append(v.Boss, Marker{BossCast: b, Percent: v.percent(b.Offset), WidthPercent: v.span(b.End - b.Offset), Href: href})
+		v.Boss = append(v.Boss, Marker{BossCast: b, Percent: v.percent(b.Offset), WidthPercent: v.span(b.End - b.Offset), Href: spellHref(b.AbilityID, o.WowheadDifficulty)})
 	}
 	v.DPS = v.graph(t.DPS)
 	v.Taken = v.graph(t.Taken)
 	return v
+}
+
+// spellHref is a spell on Wowhead, which the page's tooltip script also reads.
+// Without a difficulty it shows the Mythic numbers.
+func spellHref(id, wowheadDifficulty int) string {
+	href := fmt.Sprintf("https://www.wowhead.com/spell=%d", id)
+	if wowheadDifficulty != 0 {
+		href += fmt.Sprintf("?dd=%d", wowheadDifficulty)
+	}
+	return href
 }
 
 // percent places a fight-relative offset along the drawn timeline.
