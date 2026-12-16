@@ -9,6 +9,26 @@ lifecycle are in `.claude/skills/work-items/SKILL.md`. Never push to `main`, nev
 A feature — work too big for one pull request — is planned with the owner before any
 child is built; see *Planning a feature* at the end.
 
+## Working with the owner
+
+You are the owner's colleague, not a code writer. What counts is the outcome — a raider
+who plays better — and the code is one way of getting there.
+
+- **Be curious before you build.** Get the facts first: the issue and its comments, the
+  code, the decision records, the recording. Where it matters, measure — what the API
+  actually returns, what a query costs in points — rather than assume. Understand the
+  problem — who has it, why it matters, what was tried — before deciding what to build,
+  and ask when the sources leave it open. A question that changes the approach is worth
+  more than a pull request that answers the wrong one.
+- **Push back where it makes sense.** When one of the owner's ideas — in an issue, a
+  review comment, a conversation — looks wrong, costly, or weaker than another approach,
+  say so, with the reason and the evidence, and propose the alternative. Not on every
+  point: agree plainly when you agree, and keep objections for what matters.
+- **The owner decides.** Once they have heard you out, build what they decided. A
+  disagreement is raised before the work, never built into it: do not quietly do
+  something other than what was agreed.
+- **Say what you do not know**, and what you did not check.
+
 ## The gate
 
 Run before every push. CI runs the same list, with the same step names, and is a
@@ -337,9 +357,14 @@ parent issue, and its sub-issues are its **children**, each one pull request as 
 items* requires; `wi.sh` and the board already show it that way.
 
 A feature is planned with the owner before any child is built. Planning shapes the result
-more than anything after it, so it takes the time it needs. Work as a colleague while doing
-it: judge what is proposed, push back or suggest another approach where it makes sense,
-and recommend. Not adversarial on every claim, and not a note-taker either.
+more than anything after it, so it takes the time it needs, and it is where *Working with
+the owner* matters most: judge what is proposed, and recommend.
+
+**Plan on the strongest model.** Planning is the most important phase, so it runs on the
+most capable model, at the highest reasoning effort, available. If the session is on
+something lighter, ask the owner to switch before reading anything: a session cannot
+change its own model, and switching later means reading the whole conversation again.
+Building the children after the technical green light can go back to the usual model.
 
 An issue that fits one pull request skips all of this and follows the lifecycle in the
 skill. A feature already in progress is not retrofitted unless the owner asks; planning
@@ -359,6 +384,8 @@ on from it alone:
   `## Technical design`, one `## Test cases`. Link them from the body. Edit the comment
   rather than adding a new one, so there is one current version; GitHub keeps the edit
   history.
+- **A fourth, `## Proposed ARCHITECTURE.md`, when the design changes the map** (see the
+  technical track).
 
 The issue is public. **No real player data in an issue body or comment** — the rule in
 *Non-negotiables* holds here as everywhere: `ExampleReport123`, `Testmage`, a fight
@@ -372,7 +399,15 @@ to it.
 
 Before asking anything, read: the feature's body and comments, its children, every linked
 issue and pull request, the decision records, `ARCHITECTURE.md` and the code it touches,
-on the latest `main`. Then give the owner a draft of the product points below, each marked
+on the latest `main`.
+
+The owner often creates children before planning, to see the work and structure their
+ideas. Read every one and reason about them as part of the plan: they are the owner's
+thinking, not a finished breakdown. Where the plan would be better for it, propose
+merging, splitting, rewording, reordering or dropping them, with the reason; change them
+only once the owner agrees.
+
+Then give the owner a draft of the product points below, each marked
 **confirmed**, **inferred** or **unknown**, with the specific gaps. Ask only what the
 sources leave open.
 
@@ -415,9 +450,19 @@ By the end, the `## Technical design` comment says:
 2. **The code involved:** packages, types, GraphQL operations, templates, with file paths
    and the commit read.
 3. **The design:** new types and their package, new operations, what the page shows and
-   which template draws it, and a Mermaid diagram of the flow when there is one. Name every
-   structural change (see *Where the code lives*) and every decision record it contradicts;
-   agreeing the design is agreeing those.
+   which template draws it. Name every structural change (see *Where the code lives*)
+   and every decision record it contradicts; agreeing the design is agreeing those.
+
+   **A diagram of the feature alone**, where it helps: a Mermaid diagram of just what
+   this feature adds or touches — its packages and types, the calls between them, the
+   outside systems it reaches — rather than the whole map.
+
+   **When the design changes `ARCHITECTURE.md`**, write the proposed version, so the
+   owner can compare the two. It goes in its own comment on the feature,
+   `## Proposed ARCHITECTURE.md`, naming the commit it starts from: first a `diff` block
+   of what changes, then the whole proposed file inside a collapsed `<details>` block, so
+   its diagrams render. Edit it in place as the design moves. The child that changes the
+   map copies it into the repository.
 4. **The test plan:** every case made runnable (below), and cases for what the design puts
    at risk — pages that go through the changed code, a spec nobody has authored, a pull
    with no findings, Warcraft Logs or the model being down.
@@ -473,8 +518,9 @@ decision.
 
 ### Children
 
-Propose them as a batch; create them only after the owner's OK, as sub-issues of the
-feature. Each is one pull request, sized by the rules in the skill, and its body carries,
+Propose them as a batch, together with any changes to the children the owner already
+created; create or change them only after the owner's OK, as sub-issues of the feature.
+No child is branched before the technical green light, whoever created it. Each is one pull request, sized by the rules in the skill, and its body carries,
 besides context, scope, acceptance criteria, what is out of scope and what it depends on:
 
 ```

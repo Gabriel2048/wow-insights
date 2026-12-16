@@ -32,6 +32,12 @@ as *Planning a feature* in `AGENTS.md` describes:
 - a **technical track** settles feasibility, cost against the Warcraft Logs points budget
   and Anthropic requests, and the design, and ends in the owner's **technical green
   light**; no child is branched before it;
+- planning runs on **the strongest model at the highest reasoning effort** available,
+  because it is the phase that shapes the rest; building can go back to the usual one;
+- children the owner created before planning are **read as the owner's thinking**, and
+  the agent may propose reshaping them;
+- a design that changes `ARCHITECTURE.md` comes with **the proposed file**, as a diff and
+  in full, so the owner can compare the two maps before agreeing;
 - **test cases** are checks on the running app, agreed while planning, each naming the
   goal or acceptance criterion it proves, with every run recorded;
 - **a feature is done when its feature-level cases pass or the owner waives them**, not
