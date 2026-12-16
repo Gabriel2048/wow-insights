@@ -577,11 +577,14 @@ Planning and building happen in separate Claude Code sessions, started from the 
   slice and the plan disagree, raise it with the owner before building. Where the plan does
   not answer something the child needs, the answer goes on the feature, not only into the
   code: a gap a fresh session finds is a gap in the plan.
-- **After the owner merges a child**, the child session asks whether to post the summary on
-  the child and the note on the feature (see *Children*), then suggests returning to the
-  main session.
+- **After the owner merges a child**, the child session posts the summary on the child and
+  the note on the feature (see *Children*) **without asking**: the merge is the go-ahead.
+  It reads both back from GitHub and gives the owner their links. Only then does it suggest
+  returning to the main session. What the owner still has to decide goes in the note as an
+  open question; it is not a reason to hold the note back.
 - **Back in the main session**, read the feature's new notes before suggesting the next
-  child.
+  child. Sessions do not message each other, so the note is the only handoff. If it is
+  missing, say so and read the merged pull request meanwhile.
 
 `/branch` from the main session remains for a child that needs the planning conversation
 itself. Needing it often means the plan is missing something.
