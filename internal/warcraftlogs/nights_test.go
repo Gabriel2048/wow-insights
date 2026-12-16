@@ -405,8 +405,8 @@ func TestWhenAPullWasLost(t *testing.T) {
 // nightAPI answers as the real API does, for a player from a realm whose name
 // is not in Latin letters: one report of two pulls, whose casts take two pages.
 type nightAPI struct {
-	mu   sync.Mutex
-	vars map[string][]map[string]any // by operation
+	mu       sync.Mutex
+	vars     map[string][]map[string]any // by operation
 	archived bool
 	// stuck makes every page of events point at itself.
 	stuck bool
