@@ -407,6 +407,7 @@ func TestWhenAPullWasLost(t *testing.T) {
 type nightAPI struct {
 	mu   sync.Mutex
 	vars map[string][]map[string]any // by operation
+	archived bool
 	// stuck makes every page of events point at itself.
 	stuck bool
 }
@@ -437,6 +438,9 @@ func (a *nightAPI) answer(op string, vars map[string]any) string {
 	report := func(s string) string { return `{"data":{"reportData":{"report":{` + s + `}}}}` }
 	switch op {
 	case "BossFights":
+		if a.archived {
+			return report(`"startTime":1,"endTime":2,"archiveStatus":{"isArchived":true,"isAccessible":false},"fights":[{"id":4,"startTime":0,"endTime":60000}]`)
+		}
 		return report(`"startTime":1000000000,"endTime":1000600000,"region":{"id":2,"slug":"EU"},"zone":{"id":53},
 			"archiveStatus":{"isArchived":false,"isAccessible":true},"fights":[
 			{"id":4,"kill":false,"startTime":100000,"endTime":160000,"inProgress":false,"friendlyPlayers":[5,8]},
@@ -545,6 +549,15 @@ func TestEventsThatDoNotAdvanceAreAnError(t *testing.T) {
 	api := &nightAPI{stuck: true}
 	if _, err := api.read(t); !errors.Is(err, ErrUpstream) {
 		t.Errorf("err = %v, want an upstream failure", err)
+	}
+}
+
+// An archived report still lists its pulls, and refuses everything in them. It
+// is skipped like a private one, not found out about a night later.
+func TestAnArchivedReportCannotBeRead(t *testing.T) {
+	api := &nightAPI{archived: true}
+	if _, err := api.start(t).bossFights(context.Background(), "ExampleReport123", 3421, 5); !errors.Is(err, ErrReportNotFound) {
+		t.Errorf("err = %v, want the report not to be there", err)
 	}
 }
 
