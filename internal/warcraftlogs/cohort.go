@@ -207,29 +207,12 @@ func buildCohort(ctx context.Context, src cohortSource, q CohortQuery) (*Cohort,
 		}
 	}
 
-	peers := make([]*Peer, len(chosen))
-	errs := make([]error, len(chosen))
-	sem := make(chan struct{}, peerConcurrency)
-	var wg sync.WaitGroup
-	for i, r := range chosen {
-		wg.Go(func() {
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				errs[i] = ctx.Err()
-				return
-			}
-			defer func() { <-sem }()
-			peers[i], errs[i] = src.peerPull(ctx, r)
-		})
-	}
-	wg.Wait()
-
+	peers, errs := fetchEach(ctx, chosen, src.peerPull)
 	for i, p := range peers {
 		switch err := errs[i]; {
 		case err == nil && p != nil:
 			c.Peers = append(c.Peers, *p)
-		case errors.Is(err, ErrReportNotFound), errors.Is(err, errPeerMissing):
+		case unreadable(err):
 			// A private or archived report, or a pull whose table did not
 			// name them: skipped and counted, never a failure. The page says
 			// how many it compared against.
@@ -240,6 +223,35 @@ func buildCohort(ctx context.Context, src cohortSource, q CohortQuery) (*Cohort,
 	}
 	slices.SortFunc(c.Peers, func(a, b Peer) int { return a.Rank - b.Rank })
 	return c, nil
+}
+
+// fetchEach fetches one thing per ranked row, peerConcurrency at a time, and
+// returns them in the rows' order beside the error each one gave.
+func fetchEach[T any](ctx context.Context, rows []rankedPeer, fetch func(context.Context, rankedPeer) (*T, error)) ([]*T, []error) {
+	got := make([]*T, len(rows))
+	errs := make([]error, len(rows))
+	sem := make(chan struct{}, peerConcurrency)
+	var wg sync.WaitGroup
+	for i, r := range rows {
+		wg.Go(func() {
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				errs[i] = ctx.Err()
+				return
+			}
+			defer func() { <-sem }()
+			got[i], errs[i] = fetch(ctx, r)
+		})
+	}
+	wg.Wait()
+	return got, errs
+}
+
+// unreadable reports whether one other player's pull is simply not there to
+// read, which is theirs to decide and never a reason to fail a comparison.
+func unreadable(err error) bool {
+	return errors.Is(err, ErrReportNotFound) || errors.Is(err, errPeerMissing)
 }
 
 // errPeerMissing is a peer's pull that came back without them in it.
@@ -253,9 +265,38 @@ func (c *Client) Cohort(ctx context.Context, q CohortQuery) (*Cohort, error) {
 type rankingsResponse struct {
 	WorldData struct {
 		Encounter *struct {
+			Zone struct {
+				Partitions []partition `json:"partitions"`
+			} `json:"zone"`
 			CharacterRankings json.RawMessage `json:"characterRankings"`
 		} `json:"encounter"`
 	} `json:"worldData"`
+}
+
+// partition is one stretch of a season with rankings of its own, which is
+// usually a patch.
+type partition struct {
+	ID      int  `json:"id"`
+	Default bool `json:"default"`
+}
+
+// partitionBefore is the partition before the default one, or zero. The
+// default is not always the last: a finished season can have later ones that
+// its rankings do not show.
+func partitionBefore(all []partition) int {
+	current := 0
+	for _, p := range all {
+		if p.Default {
+			current = p.ID
+		}
+	}
+	before := 0
+	for _, p := range all {
+		if p.ID < current {
+			before = max(before, p.ID)
+		}
+	}
+	return before
 }
 
 type rankingsWire struct {
@@ -274,22 +315,38 @@ type rankingsWire struct {
 }
 
 func (c *Client) rankingsPage(ctx context.Context, q CohortQuery, page int) ([]rankedPeer, error) {
+	got, err := c.rankings(ctx, q.rankingsKey(page))
+	return got.rows, err
+}
+
+func (q CohortQuery) rankingsKey(page int) rankingsKey {
+	return rankingsKey{
+		encounter: q.Encounter, difficulty: q.Difficulty,
+		class: q.Class, spec: q.Spec, bracket: q.Bracket, page: page,
+	}
+}
+
+// rankings asks for one rankings page.
+func (c *Client) rankings(ctx context.Context, k rankingsKey) (rankedPage, error) {
 	var data rankingsResponse
 	vars := map[string]any{
-		"encounter": q.Encounter, "difficulty": q.Difficulty,
-		"className": q.Class, "specName": q.Spec,
-		"bracket": q.Bracket, "page": page,
+		"encounter": k.encounter, "difficulty": k.difficulty,
+		"className": k.class, "specName": k.spec,
+		"bracket": k.bracket, "page": k.page,
+	}
+	if k.partition != 0 {
+		vars["partition"] = k.partition
 	}
 	if err := c.query(ctx, rankingsOp, vars, &data); err != nil {
-		return nil, err
+		return rankedPage{}, err
 	}
 	if data.WorldData.Encounter == nil {
-		return nil, fmt.Errorf("%w: no encounter %d", ErrUpstream, q.Encounter)
+		return rankedPage{}, fmt.Errorf("%w: no encounter %d", ErrUpstream, k.encounter)
 	}
 	var wire rankingsWire
 	if raw := data.WorldData.Encounter.CharacterRankings; len(raw) > 0 && string(raw) != "null" {
 		if err := json.Unmarshal(raw, &wire); err != nil {
-			return nil, fmt.Errorf("%w: decode rankings: %w", ErrUpstream, err)
+			return rankedPage{}, fmt.Errorf("%w: decode rankings: %w", ErrUpstream, err)
 		}
 	}
 	rows := make([]rankedPeer, 0, len(wire.Rankings))
@@ -300,7 +357,7 @@ func (c *Client) rankingsPage(ctx context.Context, q CohortQuery, page int) ([]r
 			continue
 		}
 		rows = append(rows, rankedPeer{
-			rank:      (page-1)*100 + i + 1,
+			rank:      (k.page-1)*100 + i + 1,
 			ref:       PullRef{Code: r.Report.Code, Fight: r.Report.FightID, Name: r.Name},
 			itemLevel: r.BracketData,
 			dps:       r.Amount,
@@ -308,7 +365,7 @@ func (c *Client) rankingsPage(ctx context.Context, q CohortQuery, page int) ([]r
 			start:     time.Duration(r.StartTime-r.Report.StartTime) * time.Millisecond,
 		})
 	}
-	return rows, nil
+	return rankedPage{rows: rows, before: partitionBefore(data.WorldData.Encounter.Zone.Partitions)}, nil
 }
 
 type peerResponse struct {

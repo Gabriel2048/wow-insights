@@ -27,15 +27,22 @@ type DPSGraph struct {
 // timestamped pairs.
 type dpsGraphResponse struct {
 	Data struct {
-		Series []struct {
-			// Name is decoded because one of the series is the sum of the
-			// others. Without it every value was counted twice.
-			Name          string    `json:"name"`
-			PointStart    float64   `json:"pointStart"`
-			PointInterval float64   `json:"pointInterval"`
-			Data          []float64 `json:"data"`
-		} `json:"series"`
+		Series []graphSeries `json:"series"`
 	} `json:"data"`
+}
+
+// graphSeries is one line of a graph: an ability's, or a target's when the
+// graph was asked for by target.
+type graphSeries struct {
+	// ID is the target's actor id, and absent from a graph by ability. It is
+	// untyped because the total's is a word rather than a number.
+	ID any `json:"id"`
+	// Name is decoded because one of the series is the sum of the others.
+	// Without it every value was counted twice.
+	Name          string    `json:"name"`
+	PointStart    float64   `json:"pointStart"`
+	PointInterval float64   `json:"pointInterval"`
+	Data          []float64 `json:"data"`
 }
 
 // totalSeries is the name Warcraft Logs gives the series that is already the

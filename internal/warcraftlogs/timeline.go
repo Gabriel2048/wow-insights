@@ -327,6 +327,14 @@ type Cast struct {
 	// out before it landed. The damage bonus applies on impact, so the cast
 	// gained nothing and the proc was wasted.
 	ProcExpired string
+
+	// Target is the NPC the spell was cast at, and TargetIsBoss whether it is
+	// one of the encounter's own rather than an add. Empty for a cast at
+	// nobody in particular and for one at another player, who is never named.
+	Target       string
+	TargetIsBoss bool
+	// targetID is the actor the log gives, until nameTargets reads it.
+	targetID int
 }
 
 // Wasted is how long an abandoned cast bar ran before it was given up;
@@ -804,21 +812,27 @@ type timelineReport struct {
 	BossCasts eventPage        `json:"bossCasts"`
 	// MasterData is fetched by its own report-scoped query and attached here
 	// by fetchTimeline, so buildTimeline sees one document as before.
-	MasterData masterData `json:"-"`
-	Fights     []struct {
-		EncounterID      int `json:"encounterID"`
-		PhaseTransitions []struct {
-			ID        int     `json:"id"`
-			StartTime float64 `json:"startTime"`
-		} `json:"phaseTransitions"`
-	} `json:"fights"`
-	Phases []struct {
-		EncounterID int `json:"encounterID"`
-		Phases      []struct {
-			ID             int    `json:"id"`
-			Name           string `json:"name"`
-			IsIntermission bool   `json:"isIntermission"`
-		} `json:"phases"`
+	MasterData masterData        `json:"-"`
+	Fights     []fightPhases     `json:"fights"`
+	Phases     []encounterPhases `json:"phases"`
+}
+
+// fightPhases is when one pull entered each of its stages.
+type fightPhases struct {
+	EncounterID      int `json:"encounterID"`
+	PhaseTransitions []struct {
+		ID        int     `json:"id"`
+		StartTime float64 `json:"startTime"`
+	} `json:"phaseTransitions"`
+}
+
+// encounterPhases is what one encounter's stages are called.
+type encounterPhases struct {
+	EncounterID int `json:"encounterID"`
+	Phases      []struct {
+		ID             int    `json:"id"`
+		Name           string `json:"name"`
+		IsIntermission bool   `json:"isIntermission"`
 	} `json:"phases"`
 }
 
@@ -1081,29 +1095,47 @@ func buildTimeline(report *timelineReport, casts []event, fight Fight, know know
 	timeline.Taken = buildDPS(report.Taken, fight)
 
 	npcs := report.MasterData.npcsByID()
+	nameTargets(timeline.Casts, npcs)
 	timeline.BossCasts = buildBossCasts(report.BossCasts.Data, npcs, names, fight)
 	timeline.Cooldowns = cooldownWindows(report.Cooldowns.Data, fight, names, know)
 	timeline.RaidCDs = raidCooldownWindows(report.RaidCDs.Data, fight, actors)
 
 	if len(report.Fights) > 0 {
-		encounterID := report.Fights[0].EncounterID
-		timeline.EncounterID = encounterID
-		transitions := make([]phaseTransition, 0, len(report.Fights[0].PhaseTransitions))
-		for _, t := range report.Fights[0].PhaseTransitions {
-			transitions = append(transitions, phaseTransition{ID: t.ID, StartTime: t.StartTime})
-		}
-		labels := map[int]phaseLabel{}
-		for _, e := range report.Phases {
-			if e.EncounterID != encounterID {
-				continue
-			}
-			for _, p := range e.Phases {
-				labels[p.ID] = phaseLabel{Name: p.Name, IsIntermission: p.IsIntermission}
-			}
-		}
-		timeline.Phases = buildPhases(transitions, labels, fight)
+		timeline.EncounterID = report.Fights[0].EncounterID
+		timeline.Phases = phasesOf(report.Fights[0], report.Phases, fight)
 	}
 	return timeline
+}
+
+// nameTargets gives each cast the name of the NPC it was aimed at. Only an NPC
+// is ever named: an ally's name is not this package's to pass on. The
+// environment is in the NPC table too, typed as a boss and with a negative id,
+// and it is nobody.
+func nameTargets(casts []Cast, npcs map[int]Actor) {
+	for i := range casts {
+		if npc, ok := npcs[casts[i].targetID]; ok && npc.ID > 0 {
+			casts[i].Target, casts[i].TargetIsBoss = npc.Name, npc.SubType == bossSubType
+		}
+	}
+}
+
+// phasesOf positions a pull's stages, finding their names in the report's list
+// of encounters.
+func phasesOf(pull fightPhases, encounters []encounterPhases, fight Fight) []Phase {
+	transitions := make([]phaseTransition, 0, len(pull.PhaseTransitions))
+	for _, t := range pull.PhaseTransitions {
+		transitions = append(transitions, phaseTransition{ID: t.ID, StartTime: t.StartTime})
+	}
+	labels := map[int]phaseLabel{}
+	for _, e := range encounters {
+		if e.EncounterID != pull.EncounterID {
+			continue
+		}
+		for _, p := range e.Phases {
+			labels[p.ID] = phaseLabel{Name: p.Name, IsIntermission: p.IsIntermission}
+		}
+	}
+	return buildPhases(transitions, labels, fight)
 }
 
 // buildCasts converts raw cast events into fight-relative casts. Warcraft Logs
@@ -1160,6 +1192,7 @@ func buildCasts(events []event, fight Fight, names map[int]string, lusts []RaidW
 				Name:         name(e.AbilityGameID),
 				HadBegincast: true,
 				Cancelled:    true,
+				targetID:     e.TargetID,
 			})
 			pending[e.AbilityGameID] = pendingCast{len(casts) - 1, e.Timestamp}
 		case "cast":
@@ -1172,6 +1205,8 @@ func buildCasts(events []event, fight Fight, names map[int]string, lusts []RaidW
 					casts[p.index].Cancelled = false
 					casts[p.index].End = offset
 					casts[p.index].CastTime = offset - casts[p.index].Offset
+					// What it landed on. The begincast often names nobody.
+					casts[p.index].targetID = e.TargetID
 					continue
 				}
 			}
@@ -1181,6 +1216,7 @@ func buildCasts(events []event, fight Fight, names map[int]string, lusts []RaidW
 				End:       offset,
 				AbilityID: e.AbilityGameID,
 				Name:      name(e.AbilityGameID),
+				targetID:  e.TargetID,
 			})
 		}
 	}

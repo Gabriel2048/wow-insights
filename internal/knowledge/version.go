@@ -85,8 +85,49 @@ func (k Knowledge) Version() string {
 		write(strconv.FormatInt(int64(b.Base), 10))
 		write(strconv.FormatBool(b.Channel))
 	}
+	k.Coaching.digest(write)
 
 	// Twelve hex characters is plenty to key a process-lifetime cache on and
 	// short enough to read in a log line.
 	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// digest writes every coaching fact, reasons included: a reason is printed on
+// a page, so rewording one makes a cached answer stale like any other edit.
+// Each list is preceded by its length, so an ability moved from the end of one
+// list to the start of the next is a different digest.
+func (c Coaching) digest(write func(string)) {
+	num := func(n int64) { write(strconv.FormatInt(n, 10)) }
+	ability := func(a Ability) {
+		num(int64(a.ID))
+		write(a.Name)
+	}
+	abilities := func(list []Ability) {
+		num(int64(len(list)))
+		for _, a := range list {
+			ability(a)
+		}
+	}
+
+	ability(c.Cooldown.Ability)
+	num(int64(c.Cooldown.Lasts))
+	write(strconv.FormatFloat(c.First.BelowHealth, 'g', -1, 64))
+	write(c.First.Why)
+	num(int64(len(c.Ready)))
+	for _, r := range c.Ready {
+		ability(r.Ability)
+		num(int64(r.Before))
+		num(int64(r.After))
+		write(r.Why)
+	}
+	num(int64(len(c.Save)))
+	for _, s := range c.Save {
+		ability(s.Ability)
+		write(s.Why)
+	}
+	abilities(c.Potions.Any)
+	write(c.Potions.Why)
+	abilities(c.WhileMoving)
+	abilities(c.ShowsTarget)
+	ability(c.ShowsHealth)
 }

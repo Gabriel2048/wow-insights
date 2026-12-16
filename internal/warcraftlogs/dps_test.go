@@ -11,18 +11,8 @@ import (
 // series builds one ability's run of values. They are damage per second, not
 // damage: the committed recording settles it — see
 // TestTheCurveAgreesWithTheDamageTable.
-func series(name string, start, interval float64, values ...float64) struct {
-	Name          string    `json:"name"`
-	PointStart    float64   `json:"pointStart"`
-	PointInterval float64   `json:"pointInterval"`
-	Data          []float64 `json:"data"`
-} {
-	return struct {
-		Name          string    `json:"name"`
-		PointStart    float64   `json:"pointStart"`
-		PointInterval float64   `json:"pointInterval"`
-		Data          []float64 `json:"data"`
-	}{name, start, interval, values}
+func series(name string, start, interval float64, values ...float64) graphSeries {
+	return graphSeries{Name: name, PointStart: start, PointInterval: interval, Data: values}
 }
 
 func TestBuildDPSSumsSeriesAcrossAbilities(t *testing.T) {

@@ -32,15 +32,17 @@ import (
 //	CastPage {code, id, source, start, end}      -> castpage-<id>-<source>-<start>
 //	Rankings {encounter, difficulty, className, specName, bracket, page}
 //	                                             -> rankings-<encounter>-<difficulty>-<class>-<spec>-<bracket>-<page>
+//	                                                (and -<partition>, when one is asked for)
 //	Peer {code, id, filter}                      -> peer-<id>-<code>-<filter>
+//	Kill {code, id, filter, ...}                 -> kill-<id>-<code>-<filter>
 //
 // start is part of the cast keys because it is the pagination cursor. The
 // subject's report code is deliberately absent from every key — see Redact.
 // The filter variables are absent too: they are derived from the spec tables,
 // not from the request, and a change to them is not a different recording.
 //
-// **Peer is the exception, and it is keyed on identity on purpose.** It is
-// another player's pull, found by their report code and a filter naming them —
+// **Peer and Kill are the exceptions, and they are keyed on identity on
+// purpose.** Each is another player's pull, found by their report code and a filter naming them —
 // and two of them can share a report and a fight, because top performers raid
 // together (four of the top hundred on one boss did). So the code and the name
 // are what tell two peers apart, and both are real when the recorder sees the
@@ -58,10 +60,14 @@ func key(op string, vars map[string]any) (string, error) {
 	case "Timeline", "CastPage":
 		return name + "-" + number(vars["id"]) + "-" + number(vars["source"]) + "-" + number(vars["start"]), nil
 	case "Rankings":
-		return name + "-" + number(vars["encounter"]) + "-" + number(vars["difficulty"]) + "-" +
+		k := name + "-" + number(vars["encounter"]) + "-" + number(vars["difficulty"]) + "-" +
 			fmt.Sprint(vars["className"]) + "-" + fmt.Sprint(vars["specName"]) + "-" +
-			number(vars["bracket"]) + "-" + number(vars["page"]), nil
-	case "Peer":
+			number(vars["bracket"]) + "-" + number(vars["page"])
+		if p, asked := vars["partition"]; asked {
+			k += "-" + number(p)
+		}
+		return k, nil
+	case "Peer", "Kill":
 		return name + "-" + number(vars["id"]) + "-" + fmt.Sprint(vars["code"]) + "-" + fmt.Sprint(vars["filter"]), nil
 	case "":
 		return "", fmt.Errorf("fixture: the request names no operation")
