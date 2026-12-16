@@ -158,7 +158,7 @@ says so. Adding a spec is one file and one row in the table.
 
 | Seam | Declared in | What hangs on it |
 | --- | --- | --- |
-| `logsClient` — the three methods the handlers call | `internal/web/server.go`, by the consumer | `fakeWCL` in tests; `warcraftlogs.Cache` in the shipped binary |
+| `logsClient` — the six methods the handlers and their jobs call | `internal/web/server.go`, by the consumer | `fakeWCL` in tests; `warcraftlogs.Cache` in the shipped binary |
 | `writer` — the one method that words findings | `internal/web/server.go`, by the consumer | `*coach.Writer` when there is a key; nil otherwise, and nil is a working page |
 | `http.RoundTripper` under the client, via `WithTransport` | `internal/warcraftlogs/client.go` | the recorder and the replay in `internal/fixture` |
 | `http.RoundTripper` under the model, via `WithTransport` | `internal/coach/coach.go` | the fake wire in the coach tests, so the gate needs no key and no network |
@@ -186,6 +186,12 @@ heuristic. Read them before changing a builder.
 `BossPull` is one player's pull of a boss with what comparing pulls needs, made by the same
 builders as a page's `Timeline`. It is the only type in which other players' pulls leave the
 package, beside `Peer`, and like `Peer` it has no field that could name one.
+
+`Nights` finds a player's latest nights on a boss, starting from one report: it searches for
+the character behind that report's player, looks into the other reports of the same raid zone
+an evening at a time, and counts a pull that two raiders logged once. `NightPulls` reads one
+night's pulls into `BossPull`s, all of its events at once. Finished pulls are cached one by
+one, so when a report grows only its new pulls are read. No page uses either yet; that is #105.
 
 ## 3. What happens on a fight page request
 

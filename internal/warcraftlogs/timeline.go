@@ -671,6 +671,8 @@ type event struct {
 	SourceID      int     `json:"sourceID"`
 	TargetID      int     `json:"targetID"`
 	AbilityGameID int     `json:"abilityGameID"`
+	// Fight is the pull it belongs to, for a stream that covers several.
+	Fight int `json:"fight"`
 }
 
 type eventPage struct {

@@ -29,8 +29,11 @@ const (
 	FakeTarget = "Testtarget"
 )
 
-// reportCode is the kind of a rule for a report's code.
-const reportCode = "a report code"
+// The kinds of rule something asks for by name.
+const (
+	reportCode = "a report code"
+	serverName = "a server name"
+)
 
 // A rule replaces one real value with one fake one, everywhere.
 type rule struct {
@@ -58,6 +61,9 @@ type redactor struct {
 	// are still looked for there.
 	kill      bool
 	gameRules []rule
+	// targets marks a recording whose damage is by target, where a line can
+	// be a raid-mate under mind control.
+	targets bool
 }
 
 // newRedactor reads the roster out of the recorded bodies and decides the
@@ -232,11 +238,11 @@ func newRedactor(bodies [][]byte) (*redactor, error) {
 			fake += strconv.Itoa(i + 1)
 		}
 		others := i >= subjects
-		r.rules = append(r.rules, rule{s, fake, "a server name", others})
+		r.rules = append(r.rules, rule{s, fake, serverName, others})
 		// Cross-realm names appear as Name-Server with the server condensed to
 		// one word, so a server with spaces or apostrophes needs that form too.
 		if condensed := condense(s); condensed != s {
-			r.rules = append(r.rules, rule{condensed, fake, "a server name", others})
+			r.rules = append(r.rules, rule{condensed, fake, serverName, others})
 		}
 	}
 	slices.Sort(guilds)
@@ -291,7 +297,7 @@ func newRedactor(bodies [][]byte) (*redactor, error) {
 // rule that applies everywhere.
 func (r *redactor) scopedTo(k string) *redactor {
 	if op, _, _ := strings.Cut(k, "-"); op == "kill" {
-		scoped := &redactor{rules: r.rules, kill: true}
+		scoped := &redactor{rules: r.rules, kill: true, targets: true}
 		for _, rule := range r.rules {
 			if _, n := replaceWord(k, rule.real, ""); n > 0 || rule.kind == reportCode {
 				scoped.gameRules = append(scoped.gameRules, rule)
@@ -302,7 +308,7 @@ func (r *redactor) scopedTo(k string) *redactor {
 	if aboutOthers(k) {
 		return r
 	}
-	own := &redactor{}
+	own := &redactor{targets: strings.HasPrefix(k, "pulldamage-")}
 	for _, rule := range r.rules {
 		if !rule.others {
 			own.rules = append(own.rules, rule)
@@ -343,6 +349,9 @@ func (r *redactor) fileFor(k string) (string, error) {
 			return "", fmt.Errorf("fixture: a file name would carry another player's name or report, because the rankings page they were found on was not recorded; refusing to write")
 		}
 	}
+	if name, ok := strings.CutPrefix(redacted, "characterreports-"); ok && !r.isPseudonym(name) {
+		return "", fmt.Errorf("fixture: a file name would carry the name of a player no recorded roster has; refusing to write")
+	}
 	name := filename(redacted)
 	if name == "" {
 		return "", fmt.Errorf("fixture: a recording has no usable file name")
@@ -363,6 +372,7 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 			report["title"] = FakeTitle
 		}
 	}
+	r.realms(tree)
 	// A kill's tables of game names are set aside, redacted by their own
 	// rules, and put back before anything is checked against the whole body.
 	tables := map[string]any{}
@@ -428,6 +438,26 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(text), nil
+}
+
+// realms cuts a region's list of realms down to those somebody in the recording
+// is from, under their pseudonyms. The whole list names nobody, but with those
+// few replaced, the ones missing from it would say which they were. A realm is
+// spelt three ways there, and only the log's way has a rule.
+func (r *redactor) realms(tree any) {
+	servers, _ := lookup(tree, "data", "worldData", "region", "servers").(map[string]any)
+	rows, _ := servers["data"].([]any)
+	kept := []any{}
+	for _, row := range rows {
+		name, _ := lookup(row, "normalizedName").(string)
+		i := slices.IndexFunc(r.rules, func(rule rule) bool { return rule.kind == serverName && strings.EqualFold(rule.real, name) })
+		if i >= 0 {
+			kept = append(kept, map[string]any{"normalizedName": r.rules[i].fake, "slug": r.rules[i].fake})
+		}
+	}
+	if servers != nil {
+		servers["data"] = kept
+	}
 }
 
 // encode writes a tree compactly, the way a recording is kept.

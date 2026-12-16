@@ -31,6 +31,10 @@ type logsClient interface {
 	// people's reports, which is why it was agreed as a seam change on #60
 	// rather than added quietly, and why nothing it returns can carry a name.
 	Cohort(ctx context.Context, q warcraftlogs.CohortQuery) (*warcraftlogs.Cohort, error)
+	// Nights finds the player's latest nights on a boss from one report, and
+	// NightPulls reads one of them. Agreed on #100; the page is #105's.
+	Nights(ctx context.Context, q warcraftlogs.NightsQuery) (*warcraftlogs.Nights, error)
+	NightPulls(ctx context.Context, n warcraftlogs.Night, know knowledge.Knowledge) ([]warcraftlogs.NightPull, error)
 }
 
 // writer is the slice of the coaching model this package uses. Declared here,

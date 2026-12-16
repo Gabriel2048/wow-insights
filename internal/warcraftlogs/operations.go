@@ -47,7 +47,7 @@ var (
     report(code: $code) {
       masterData {
         abilities { gameID name }
-        actors(type: "Player") { id name subType }
+        actors(type: "Player") { id name subType server }
         npcs: actors(type: "NPC") { id name subType gameID }
       }
     }
@@ -184,6 +184,77 @@ var (
   } }
 }`}
 
+	// realmsOp is one page of a region's realms. A log spells a realm the way
+	// the game does, in its own alphabet, and a character is looked up by the
+	// slug, which is always in Latin letters. It costs a point per hundred
+	// asked for, and the largest region holds under three hundred.
+	realmsOp = operation{"Realms", `query Realms($region: Int!, $page: Int!) {
+  ` + budgetFragment + `
+  worldData { region(id: $region) {
+    servers(limit: 100, page: $page) { has_more_pages data { normalizedName slug } }
+  } }
+}`}
+
+	// characterReportsOp is the newest reports a character is in, whoever
+	// logged them.
+	characterReportsOp = operation{"CharacterReports", `query CharacterReports($name: String!, $realm: String!, $region: String!) {
+  ` + budgetFragment + `
+  characterData { character(name: $name, serverSlug: $realm, serverRegion: $region) {
+    recentReports(limit: 100) { data { code startTime endTime zone { id } } }
+  } }
+}`}
+
+	// bossFightsOp is one report's pulls of one boss. Who was in the report is
+	// left to MasterData: asking for both here costs a second point, and most
+	// reports looked into do not have the boss.
+	bossFightsOp = operation{"BossFights", `query BossFights($code: String!, $encounter: Int!, $difficulty: Int!) {
+  ` + budgetFragment + `
+  reportData { report(code: $code) {
+    startTime endTime
+    region { id slug }
+    zone { id }
+    archiveStatus { isArchived isAccessible }
+    fights(encounterID: $encounter, difficulty: $difficulty) {
+      id kill startTime endTime inProgress friendlyPlayers
+    }
+  } }
+}`}
+
+	// nightEventsOp is what one player and one boss did over several pulls of
+	// a report at once, and its later pages: each stream has a start of its
+	// own and is left out once it has been read to its end. Measured at about
+	// twenty points for a night of 23 pulls, nearly all of it the first look
+	// at the casts. Both times are always given; without them a later page
+	// comes back short.
+	nightEventsOp = operation{"NightEvents", `query NightEvents($code: String!, $ids: [Int]!, $source: Int!, $end: Float!,
+                   $castsFrom: Float!, $bossCastsFrom: Float!, $healthFrom: Float!, $deathsFrom: Float!,
+                   $bosses: String, $health: String,
+                   $withCasts: Boolean!, $withBossCasts: Boolean!, $withHealth: Boolean!, $withDeaths: Boolean!) {
+  ` + budgetFragment + `
+  reportData { report(code: $code) {
+    casts: events(dataType: Casts, fightIDs: $ids, sourceID: $source,
+                  startTime: $castsFrom, endTime: $end, limit: 10000) @include(if: $withCasts) { data nextPageTimestamp }
+    bossCasts: events(dataType: Casts, fightIDs: $ids, hostilityType: Enemies, filterExpression: $bosses,
+                      startTime: $bossCastsFrom, endTime: $end, limit: 10000) @include(if: $withBossCasts) { data nextPageTimestamp }
+    health: events(dataType: DamageDone, fightIDs: $ids, sourceID: $source, filterExpression: $health,
+                   includeResources: true, startTime: $healthFrom, endTime: $end, limit: 10000) @include(if: $withHealth) { data nextPageTimestamp }
+    deaths: events(dataType: Deaths, fightIDs: $ids,
+                   startTime: $deathsFrom, endTime: $end, limit: 10000) @include(if: $withDeaths) { data nextPageTimestamp }
+    fights(fightIDs: $ids) { id encounterID phaseTransitions { id startTime } }
+    phases { encounterID phases { id name isIntermission } }
+  } }
+}`}
+
+	// pullDamageOp is a player's damage over one pull, by target. It is asked
+	// per pull because a graph over several spreads its points over all of them.
+	pullDamageOp = operation{"PullDamage", `query PullDamage($code: String!, $id: Int!, $source: Int!, $start: Float!, $end: Float!) {
+  ` + budgetFragment + `
+  reportData { report(code: $code) {
+    damage: graph(dataType: DamageDone, fightIDs: [$id], sourceID: $source, viewBy: Target,
+                  startTime: $start, endTime: $end)
+  } }
+}`}
+
 	castPageOp = operation{"CastPage", `query CastPage($code: String!, $id: Int!, $source: Int!, $start: Float!, $end: Float!) {
   ` + budgetFragment + `
   reportData { report(code: $code) {
@@ -194,7 +265,8 @@ var (
 )
 
 // operations lists every document, for the tests that hold them to the rules.
-var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timelineOp, castPageOp, rankingsOp, peerOp, killOp}
+var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timelineOp, castPageOp, rankingsOp, peerOp, killOp,
+	realmsOp, characterReportsOp, bossFightsOp, nightEventsOp, pullDamageOp}
 
 // expensive names the operations the budget guard applies to: the ones that
 // cost real points. A report's fight list and its master data are cheap and
@@ -203,9 +275,11 @@ var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timel
 // A comparison is a rankings page or two and a pull per peer, each about a
 // point, so it is guarded like the rest: a cohort is the thing to stop asking
 // for when the hour is nearly spent, not the page the player is looking at.
+// Finding a player's nights is the same: dozens of cheap questions in a row.
 func (op operation) expensive() bool {
 	switch op.name {
-	case fightOp.name, timelineOp.name, castPageOp.name, rankingsOp.name, peerOp.name, killOp.name:
+	case fightOp.name, timelineOp.name, castPageOp.name, rankingsOp.name, peerOp.name, killOp.name,
+		realmsOp.name, characterReportsOp.name, bossFightsOp.name, nightEventsOp.name, pullDamageOp.name:
 		return true
 	}
 	return false
