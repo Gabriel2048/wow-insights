@@ -1,7 +1,8 @@
 # AGENTS.md
 
 The contract for coding agents working in this repository. Read it before your first
-edit. `CLAUDE.md` points here; there is no second copy.
+edit. There is deliberately no `CLAUDE.md`: Claude Code reads this file itself when none
+exists, and ignores it when one does. Do not add one.
 
 **Start here.** `./scripts/check.sh` is the gate; run it before every push. `ARCHITECTURE.md`
 is the map; read it before the code. The board and the issue → branch → pull request
