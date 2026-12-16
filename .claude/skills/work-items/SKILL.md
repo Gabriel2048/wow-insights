@@ -68,9 +68,10 @@ argued. In practice:
 - **Too big for one reviewable pull request? Split the issue, not the pull request.**
   Make the issue a parent by giving it sub-issues, and work the children. A parent has no
   branch and no pull request of its own — `wi.sh branch` refuses one.
-- **A parent closes when its children do, and the owner closes it.** Finishing the last
-  child, say so on the parent and stop; whether the whole did what it set out to do is a
-  judgement, not a count.
+- **A parent is closed by the owner, not by its children.** Finishing the last child, say
+  so on the parent and stop; whether the whole did what it set out to do is a judgement,
+  not a count. For a feature, that judgement is its feature-level test cases (`AGENTS.md`,
+  *Planning a feature*).
 - **A follow-up is a new issue.** A review fix on an already-merged issue gets its own
   issue, titled to name the one it follows — `Follow-up to #8: name every CI step for
   what it checks` — with its own branch and pull request. Never reuse a closed issue's
@@ -145,7 +146,9 @@ $S/wi.sh fields               # field names and valid Status options
 
 `wi.sh show` prints the body but **not** comments, and there is no comments subcommand.
 Prior discussion often lives there — including the implementation summaries this flow
-writes — so read them before concluding an item is untouched:
+writes — so read them before concluding an item is untouched. For a feature's child, read
+the feature's comments too: its product, technical design and test cases live there
+(`AGENTS.md`, *Sessions*):
 
 ```
 gh issue view 12 --repo Gabriel2048/wow-insights --comments
