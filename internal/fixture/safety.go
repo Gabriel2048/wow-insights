@@ -71,6 +71,12 @@ var knownFields = []string{
 	"errors",
 }
 
+// fightGuilds are the guilds in a fight's own rankings.
+const fightGuilds = "data.reportData.report.rankings.data.*.guild"
+
+// fightCharacters are the raiders in them.
+const fightCharacters = "data.reportData.report.rankings.data.*.roles.*.characters.*"
+
 // identityFields are the paths that carry a person rather than a thing. Every
 // value reached through one of these must be a pseudonym by the time a body
 // is written. "name" is not enough on its own — an ability is called
@@ -85,8 +91,11 @@ var identityFields = []string{
 	"data.reportData.report.owner.name",
 	"data.reportData.report.masterData.actors.*.name",
 	"data.reportData.report.masterData.actors.*.server",
-	"data.reportData.report.rankings.data.*.roles.*.characters.*.name",
-	"data.reportData.report.rankings.data.*.roles.*.characters.*.server",
+	fightCharacters + ".name",
+	fightCharacters + ".server",
+	fightCharacters + ".server.name",
+	fightGuilds + ".name",
+	fightGuilds + ".server.name",
 	// The rankings API's rows carry four kinds of identity. Gear, talents and
 	// the numeric server and guild ids do not name anybody by themselves, and
 	// the owner's rule for #60 is that an id is fine even if a name could be
