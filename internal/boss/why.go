@@ -48,6 +48,14 @@ const (
 	// A target is new when it takes at least newFrom of their casts and took
 	// less than oldUnder while they waited, for newShare of them.
 	newFrom, oldUnder, newShare = 0.3, 0.1, 0.6
+	// A target was away when awayShare of them went awayFor without hitting
+	// it, and were back on it from backBefore ahead of the press to backAfter
+	// into it. On the one hold this explains it was 10 of 12; on the other 15
+	// never more than 5 of 12.
+	awayFor, awayShare    = 4 * time.Second, 0.6
+	backBefore, backAfter = 5 * time.Second, 3 * time.Second
+	// awayWithin is how far back the last hit before that is looked for.
+	awayWithin = 20 * time.Second
 
 	// worthTwice is how much more one use must bring to count more than the
 	// others. Measured, it found the two moments a boss takes extra damage and
@@ -58,6 +66,11 @@ const (
 	// Half: on 13 bosses the best other clock was either under 0.35 of the
 	// range counted from health, or over 0.6.
 	tiedCloser = 0.5
+	// aroundHealth is how far from the boss reaching that health the middle
+	// one of them may press and still be said to wait for it. What better
+	// players do goes before what a talent suggests. On 17 plans the middle
+	// was within 9 seconds, or 27 and 42 seconds early.
+	aroundHealth = 10 * time.Second
 )
 
 // Cue is a boss cast to watch for before pressing.
@@ -151,8 +164,9 @@ func bossEvents(casts []warcraftlogs.BossCast) map[string][]warcraftlogs.BossCas
 // say it does and better players don't show otherwise.
 //
 // The health is right even in a raid that is slower than theirs, where every
-// time is wrong. But on some bosses they plainly go by something else: with
-// the first adds, or long before the boss is low enough.
+// time is wrong. But what they do goes first, and on some bosses they plainly
+// go by something else: with the first adds, or long before the boss is low
+// enough.
 func waitForHealth(p *Place, presses []press, steady time.Duration, below float64) {
 	if below == 0 {
 		return
@@ -164,6 +178,9 @@ func waitForHealth(p *Place, presses []press, steady time.Duration, below float6
 		}
 	}
 	if len(drops) > 0 {
+		if median(after).Abs() > aroundHealth {
+			return
+		}
 		low, high := eightInTen(after)
 		other := p.High - p.Low
 		if p.Cue != nil {
@@ -232,6 +249,7 @@ const (
 	NothingToHit
 	NewStage
 	NewTarget
+	TargetAway
 )
 
 // Reason is why better players leave the cooldown ready.
@@ -240,12 +258,13 @@ type Reason struct {
 	// Name is the stage or the target, where there is one.
 	Name string
 	// During and Waiting are the shares of their damage on adds, for Adds.
-	// Waiting is the share of the wait without a cast, for NothingToHit.
+	// Waiting is the share of the wait without a cast, for NothingToHit, and
+	// the share of them who could not hit the target, for TargetAway.
 	During, Waiting float64
 }
 
 // whyHeld is the first reason that fits.
-func whyHeld(presses []press, wait time.Duration, facts knowledge.Coaching) Reason {
+func whyHeld(presses []press, target string, wait time.Duration, facts knowledge.Coaching) Reason {
 	var during, waiting, idle []float64
 	stages, targets := map[string]int{}, map[string]int{}
 	for _, u := range presses {
@@ -289,7 +308,38 @@ func whyHeld(presses []press, wait time.Duration, facts knowledge.Coaching) Reas
 	if name := most(targets, newShare); name != "" {
 		return Reason{Because: NewTarget, Name: name}
 	}
+	if share := targetAway(presses, target, facts); share >= awayShare {
+		return Reason{Because: TargetAway, Name: target, Waiting: share}
+	}
 	return Reason{}
+}
+
+// targetAway is the share of them who stopped hitting the target and were back
+// on it when they pressed. They may well have kept casting, on something else,
+// which is why NothingToHit does not see it: a boss that dives under while its
+// adds stay.
+func targetAway(presses []press, target string, facts knowledge.Coaching) float64 {
+	if target == "" {
+		return 0
+	}
+	away := 0
+	for _, u := range presses {
+		var on []time.Duration
+		for _, c := range u.pull.Casts {
+			if !c.Cancelled && c.Target == target && c.End > u.at-awayWithin && c.End <= u.at+backAfter &&
+				slices.ContainsFunc(facts.ShowsTarget, func(a knowledge.Ability) bool { return a.ID == c.AbilityID }) {
+				on = append(on, c.End)
+			}
+		}
+		slices.Sort(on)
+		for i := 1; i < len(on); i++ {
+			if on[i] >= u.at-backBefore && on[i]-on[i-1] >= awayFor {
+				away++
+				break
+			}
+		}
+	}
+	return float64(away) / float64(len(presses))
 }
 
 func shares(count map[string]int) map[string]float64 {

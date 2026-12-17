@@ -65,6 +65,8 @@ type Plan struct {
 type Job struct {
 	// Start is the boss they start on, and empty when there is only one job.
 	Start string
+	// Cooldown is the name of the one the plan is about.
+	Cooldown string
 	// Kills is how many kills the plan is made from.
 	Kills int
 	// FromStage says the times count from the start of each stage rather than
@@ -79,6 +81,10 @@ type Job struct {
 	Counted string
 	// Notes are the reasons behind the rule and its exceptions.
 	Notes []Line
+	// With is what goes with the cooldown.
+	With With
+	// Fight is a typical kill, to draw the plan against.
+	Fight Fight
 }
 
 // Ready reports whether there is a plan at all.
@@ -105,6 +111,9 @@ type Place struct {
 	// Aim is the middle one of them, and Low to High holds 8 in 10. All count
 	// from the pull, or from the stage.
 	Aim, Low, High time.Duration
+	// From is when those usually start counting: the pull, or the moment the
+	// stage begins in a typical kill.
+	From time.Duration
 	// Kills is how many of them press here.
 	Kills int
 
@@ -129,6 +138,13 @@ type Place struct {
 	// Worth is their damage here against their other uses: 2 is twice as much.
 	// Zero when it could not be compared.
 	Worth float64
+
+	// Potions is how many of them drink a damage potion with this use, and
+	// PotionAt when the middle one does, from the press.
+	Potions  int
+	PotionAt time.Duration
+	// potionEach is every one of them, for the picture.
+	potionEach []time.Duration
 }
 
 // Agreed reports whether better players press this one close enough together
@@ -140,6 +156,12 @@ func (p Place) Held() bool { return p.Agreed() && p.Wait >= heldFrom }
 
 // CountsMore reports whether they get far more out of this use than the others.
 func (p Place) CountsMore() bool { return p.Worth >= worthTwice }
+
+// TakesPotion reports whether the potion belongs with this use: as many of them
+// drink it here as must press somewhere for it to be a place at all.
+func (p Place) TakesPotion() bool {
+	return p.Potions > 0 && float64(p.Potions) >= placeShare*float64(p.Kills)
+}
 
 // BuildPlan works out the plan from better players' kills. A spec nobody has
 // written facts for has no plan, which the plan says.
@@ -180,7 +202,7 @@ func jobs(pulls []pull) []string {
 }
 
 func buildJob(start string, pulls []pull, cooldown time.Duration, facts knowledge.Coaching) Job {
-	job := Job{Start: start, Kills: len(pulls), Rule: noPlan(start, len(pulls))}
+	job := Job{Start: start, Cooldown: facts.Cooldown.Name, Kills: len(pulls), Rule: noPlan(start, len(pulls))}
 	if len(pulls) < warcraftlogs.MinKills {
 		return job
 	}
@@ -202,6 +224,11 @@ func buildJob(start string, pulls []pull, cooldown time.Duration, facts knowledg
 	job.Rule = rule(job.Places)
 	job.Counted = counted(job)
 	job.Notes = notes(job.Places, facts)
+	job.With = goesWith(pulls, job.Places, cooldown, facts)
+	job.Fight = typicalFight(pulls, job.Places, job.FromStage)
+	for i, p := range job.Places {
+		job.Places[i].From = job.Fight.startOf(p.Spot)
+	}
 	return job
 }
 
@@ -285,13 +312,15 @@ func buildPlace(spot Spot, presses []press, fromStage bool, cooldown time.Durati
 	var steady time.Duration
 	p.Cue, steady = findCue(presses)
 	p.Worth = worth(presses, facts.Cooldown.Lasts)
+	p.potionEach = potionsBeside(presses, facts.Potions)
+	p.Potions, p.PotionAt = len(p.potionEach), median(p.potionEach)
 	if p.First {
 		waitForHealth(&p, presses, steady, facts.First.BelowHealth)
 		return p
 	}
 	p.Wait = waited(presses, fromStage, cooldown)
 	if p.Held() {
-		p.Why = whyHeld(presses, p.Wait, facts)
+		p.Why = whyHeld(presses, p.Target, p.Wait, facts)
 	}
 	if !p.Agreed() {
 		// Nothing may stand in for advice where there is none to give.
@@ -337,12 +366,22 @@ const (
 // and the waits too short; on the one such boss measured, a single press in 12
 // kills was quick enough.
 func cooldownOf(pulls []pull, lasts time.Duration) time.Duration {
-	var shortest time.Duration
+	uses := make([][]time.Duration, 0, len(pulls))
 	for _, p := range pulls {
-		for i := 1; i < len(p.uses); i++ {
+		uses = append(uses, p.uses)
+	}
+	return comesBack(uses, lasts)
+}
+
+// comesBack is cooldownOf for the presses of anything, pull by pull. It is zero
+// when nobody pressed it twice.
+func comesBack(pulls [][]time.Duration, lasts time.Duration) time.Duration {
+	var shortest time.Duration
+	for _, uses := range pulls {
+		for i := 1; i < len(uses); i++ {
 			// It cannot be pressed again while it is still running, so a gap
 			// that short is one press logged twice.
-			if gap := p.uses[i] - p.uses[i-1]; gap > lasts && (shortest == 0 || gap < shortest) {
+			if gap := uses[i] - uses[i-1]; gap > lasts && (shortest == 0 || gap < shortest) {
 				shortest = gap
 			}
 		}

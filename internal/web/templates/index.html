@@ -10,6 +10,31 @@
     <p class="error">{{.}}</p>
 {{end}}
 
+{{with .RaidProblem}}
+    <p class="meta">{{.}}</p>
+{{end}}
+
+{{with .Raid}}
+    <section class="report raid">
+        <h1>{{.Name}}</h1>
+        {{range $for := $.Plans}}
+        <p class="meta">How better {{.Title}}s play each boss. You don't need a pull on it first.</p>
+        <table>
+            <thead><tr><th scope="col">Boss</th><th scope="col" colspan="2">Plan for a {{.Title}}</th></tr></thead>
+            <tbody>
+            {{range $.Raid.Bosses}}
+                <tr>
+                    <td>{{.Name}}</td>
+                    <td><a href="/boss/{{.ID}}/4/{{$for.Class}}/{{$for.Spec}}">Heroic</a></td>
+                    <td><a href="/boss/{{.ID}}/5/{{$for.Class}}/{{$for.Spec}}">Mythic</a></td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+        {{end}}
+    </section>
+{{end}}
+
 {{with .Report}}
     <div class="report">
         <h1>{{.Title}}</h1>

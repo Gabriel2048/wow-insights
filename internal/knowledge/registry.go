@@ -18,6 +18,18 @@ func Lookup(id SpecID) (k Knowledge, ok bool) {
 	return k, ok
 }
 
+// Coached lists the specialisations a plan can be made for: those somebody has
+// written the coaching facts of.
+func Coached() []SpecID {
+	var ids []SpecID
+	for _, k := range specs {
+		if k.Coaching.Authored() {
+			ids = append(ids, k.Spec)
+		}
+	}
+	return ids
+}
+
 // index keys the table by spec. Two rows for one spec is a mistake in the
 // table, not a runtime condition, so it fails at start-up rather than letting
 // one row silently shadow the other.

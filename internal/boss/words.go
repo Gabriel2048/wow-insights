@@ -51,8 +51,37 @@ func (p Place) Hit() string {
 	return p.Target
 }
 
+// Between is the range 8 in 10 of them press in.
+func (p Place) Between() string {
+	s := clock(p.Low) + " to " + clock(p.High)
+	if p.Stage != "" {
+		s += " in"
+	}
+	return s
+}
+
+// Sat is how long it sat ready. Nothing is said of the first one, which was
+// ready all along, nor of a long wait where they don't agree: that would read
+// as advice to hold it.
+func (p Place) Sat() string {
+	switch {
+	case p.First, !p.Agreed() && p.Wait >= heldFrom:
+		return ""
+	case p.Wait < time.Second:
+		return "They press it at once"
+	}
+	return "They wait " + seconds(p.Wait)
+}
+
 // Watch is what to watch for.
 func (p Place) Watch() string {
+	if p.BelowHealth > 0 {
+		s := "Its health bar"
+		if p.HealthAt > 0 {
+			s += fmt.Sprintf(". Better players' raids got there at %s", clock(p.HealthAt))
+		}
+		return s
+	}
 	if p.Cue == nil {
 		return "No clear cue"
 	}
@@ -161,8 +190,8 @@ func counted(j Job) string {
 	return fmt.Sprintf("%s Each time is the middle of %d players, and the range holds 8 in 10 of them.", from, j.Kills)
 }
 
-// notes are the reasons: for what is held, for the first one, and for one that
-// counts more than the rest. Holds with the same reason share a line.
+// notes are the reasons: for what is held, for the first one, for one that
+// counts more than the rest, and for where the potion goes. Holds with the same reason share a line.
 func notes(places []Place, facts knowledge.Coaching) []Line {
 	var out []Line
 	for i, p := range places {
@@ -181,9 +210,15 @@ func notes(places []Place, facts knowledge.Coaching) []Line {
 		if p.CountsMore() {
 			out = append(out, Line{
 				fmt.Sprintf("%s counts more than the others.", capital(p.name())),
-				fmt.Sprintf("Better players do %s times as much damage during it as during their other ones.", strings.TrimSuffix(fmt.Sprintf("%.1f", p.Worth), ".0")),
+				fmt.Sprintf("Better players do %s times as much damage during it as during their other ones.", times1(p.Worth)),
 			})
 		}
+	}
+	// The first potion only. Where a second one goes is beside the rest of what
+	// goes with the cooldown.
+	if i := slices.IndexFunc(places, Place.TakesPotion); i >= 0 {
+		p := places[i]
+		out = append(out, Line{fmt.Sprintf("Drink the potion with %s.", p.name()), whyPotion(p, facts.Potions)})
 	}
 	return out
 }
@@ -218,6 +253,11 @@ func whyLine(held []Place) Line {
 			fmt.Sprintf("Hold %s for %s.", which, why.Name),
 			"Better players hardly hit it while they wait, and switch to it when they press.",
 		}
+	case TargetAway:
+		return Line{
+			fmt.Sprintf("Hold %s until you can hit %s again.", which, why.Name),
+			fmt.Sprintf("%s of better players go %s or more without hitting it, and press when they are back on it.", percent(median(waiting)), seconds(awayFor)),
+		}
 	}
 	return Line{
 		fmt.Sprintf("We don't know why better players hold %s.", which),
@@ -249,6 +289,9 @@ func seconds(d time.Duration) string {
 	n := int(d.Round(time.Second).Seconds())
 	return fmt.Sprintf("%d %s", n, plural(n, "second", "seconds"))
 }
+
+// times1 is a factor with one decimal, and none when it is whole.
+func times1(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0") }
 
 func percent(share float64) string { return fmt.Sprintf("%.0f%%", 100*share) }
 

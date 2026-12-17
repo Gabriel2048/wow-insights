@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -83,24 +84,24 @@ type result struct {
 	notices []string
 }
 
-// job is one analysis, running or finished. Everything but done is written
+// job is one piece of work, running or finished. Everything but done is written
 // once, before done is closed, and read only after — which is what makes it
 // safe to hand the same *job to every browser waiting on it without a lock
 // around the fields.
-type job struct {
+type job[V any] struct {
 	// id correlates the job's own log lines with the request that started
 	// it. It is not a handle: nothing looks a job up by it.
 	id      string
 	started time.Time
 	done    chan struct{}
 
-	result result
+	result V
 	err    error
 	ended  time.Time
 }
 
 // finished reports whether the work is over, without blocking.
-func (j *job) finished() bool {
+func (j *job[V]) finished() bool {
 	select {
 	case <-j.done:
 		return true
@@ -109,11 +110,24 @@ func (j *job) finished() bool {
 	}
 }
 
-// registry owns every running analysis and the results they leave behind.
-type registry struct {
+// state is where the work has got to, as a page and a poll say it.
+func (j *job[V]) state() analysisState {
+	switch {
+	case !j.finished():
+		return analysisRunning
+	case j.err != nil:
+		return analysisFailed
+	}
+	return analysisDone
+}
+
+// registry owns every running job of one kind and the results they leave
+// behind: the analysis of a pull, or the plan for a boss. K names the work and
+// V is what it produces.
+type registry[K comparable, V any] struct {
 	// analyse is the work itself, injected so a test can make it block,
 	// fail or panic on demand. The consumer declares what it needs.
-	analyse func(ctx context.Context, log *slog.Logger, key jobKey) (result, error)
+	analyse func(ctx context.Context, log *slog.Logger, key K) (V, error)
 
 	// root outlives every request. A job given r.Context() would be
 	// cancelled the instant the handler returned — net/http cancels an
@@ -125,41 +139,48 @@ type registry struct {
 	root   context.Context
 	cancel context.CancelCauseFunc
 
+	// slots is shared between the registries of one server, because the
+	// upstream they are polite to is one.
 	slots chan struct{}
 	wg    sync.WaitGroup
 
 	mu    sync.Mutex
-	jobs  map[jobKey]*job
-	byRef map[actorRef]*job // the same jobs, addressable from a URL alone
-	order []jobKey          // finished keys, oldest first, for eviction
+	jobs  map[K]*job[V]
+	order []K // finished keys, oldest first, for eviction
 
 	closed bool
 }
 
-func newRegistry(analyse func(context.Context, *slog.Logger, jobKey) (result, error)) *registry {
+func newRegistry[K comparable, V any](analyse func(context.Context, *slog.Logger, K) (V, error)) *registry[K, V] {
 	root, cancel := context.WithCancelCause(context.Background())
-	return &registry{
+	return &registry[K, V]{
 		analyse: analyse,
 		root:    root,
 		cancel:  cancel,
 		slots:   make(chan struct{}, jobSlots),
-		jobs:    map[jobKey]*job{},
-		byRef:   map[actorRef]*job{},
+		jobs:    map[K]*job[V]{},
 	}
 }
 
-// poll answers from what a URL alone can name, touching no upstream. It is
-// what makes a browser able to ask every second without spending anything.
-func (r *registry) poll(ref actorRef) (*job, bool) {
+// poll finds a job by what a URL alone can name, touching no upstream. It is
+// what makes a browser able to ask every second without spending anything. The
+// registry holds a few dozen jobs at most, so it looks at each; of several that
+// match, which takes two versions of a spec's tables, the newest answers.
+func (r *registry[K, V]) poll(names func(K) bool) (*job[V], bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sweepLocked()
-	j, ok := r.byRef[ref]
-	return j, ok
+	var newest *job[V]
+	for key, j := range r.jobs {
+		if names(key) && (newest == nil || j.started.After(newest.started)) {
+			newest = j
+		}
+	}
+	return newest, newest != nil
 }
 
 // lookup returns the job for a key if there is one, running or finished.
-func (r *registry) lookup(key jobKey) (*job, bool) {
+func (r *registry[K, V]) lookup(key K) (*job[V], bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sweepLocked()
@@ -167,9 +188,11 @@ func (r *registry) lookup(key jobKey) (*job, bool) {
 	return j, ok
 }
 
-// start begins an analysis, or attaches to the one already running or
-// finished for the same key. started is false when an existing job was
-// returned, which is what makes two browsers asking at once cost one fetch.
+// start begins a job, or attaches to the one already running or finished for
+// the same key. started is false when an existing job was returned, which is
+// what makes two browsers asking at once cost one fetch. A job that failed is
+// run again: whoever asks has read that it did not finish and pressed "Try
+// again", and what stopped it is usually over by then.
 //
 // log is the logger of the request that started the work, passed explicitly
 // rather than carried on a context: the request's context is about to be
@@ -177,7 +200,7 @@ func (r *registry) lookup(key jobKey) (*job, bool) {
 // *http.Request is not. The consequence, worth knowing when reading the log,
 // is that a job's lines carry the id of the request that started it and not
 // of whichever poll happened to observe the result.
-func (r *registry) start(key jobKey, id string, log *slog.Logger) (*job, bool, error) {
+func (r *registry[K, V]) start(key K, id string, log *slog.Logger) (*job[V], bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sweepLocked()
@@ -185,7 +208,7 @@ func (r *registry) start(key jobKey, id string, log *slog.Logger) (*job, bool, e
 	if r.closed {
 		return nil, false, errJobsBusy
 	}
-	if j, ok := r.jobs[key]; ok {
+	if j, ok := r.jobs[key]; ok && j.state() != analysisFailed {
 		return j, false, nil
 	}
 
@@ -195,15 +218,17 @@ func (r *registry) start(key jobKey, id string, log *slog.Logger) (*job, bool, e
 		return nil, false, errJobsBusy
 	}
 
-	j := &job{id: id, started: time.Now(), done: make(chan struct{})}
+	// A failed job's place in the eviction order goes with it, or the new one
+	// would be evicted as though it were as old.
+	r.order = slices.DeleteFunc(r.order, func(k K) bool { return k == key })
+	j := &job[V]{id: id, started: time.Now(), done: make(chan struct{})}
 	r.jobs[key] = j
-	r.byRef[key.ref()] = j
 	r.wg.Go(func() { r.run(key, j, log) })
 	return j, true, nil
 }
 
 // run does the work and finishes the job exactly once.
-func (r *registry) run(key jobKey, j *job, log *slog.Logger) {
+func (r *registry[K, V]) run(key K, j *job[V], log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(r.root, jobDeadline)
 	defer cancel()
 
@@ -233,18 +258,18 @@ func (r *registry) run(key jobKey, j *job, log *slog.Logger) {
 }
 
 // evictLocked drops the oldest finished results once too many are held.
-func (r *registry) evictLocked() {
+func (r *registry[K, V]) evictLocked() {
 	for len(r.order) > maxKept {
 		r.dropLocked(r.order[0])
 		// Clearing the slot before reslicing is what actually releases the
 		// key: the backing array keeps whatever the header no longer spans.
-		r.order[0] = jobKey{}
+		r.order[0] = *new(K)
 		r.order = r.order[1:]
 	}
 }
 
 // sweepLocked drops results nobody is going to ask for again.
-func (r *registry) sweepLocked() {
+func (r *registry[K, V]) sweepLocked() {
 	if len(r.order) == 0 {
 		return
 	}
@@ -263,16 +288,9 @@ func (r *registry) sweepLocked() {
 	r.order = kept
 }
 
-func (r *registry) dropLocked(key jobKey) {
-	j, ok := r.jobs[key]
-	if !ok || !j.finished() {
-		return
-	}
-	delete(r.jobs, key)
-	// Only if it is still the same job: a later run for the same actor under
-	// different tables has its own key and must keep the reference.
-	if r.byRef[key.ref()] == j {
-		delete(r.byRef, key.ref())
+func (r *registry[K, V]) dropLocked(key K) {
+	if j, ok := r.jobs[key]; ok && j.finished() {
+		delete(r.jobs, key)
 	}
 }
 
@@ -280,7 +298,7 @@ func (r *registry) dropLocked(key jobKey) {
 // It returns nothing: a job with a ten-minute ceiling cannot finish in the
 // seconds a shutdown has, so being cut short is the expected outcome and must
 // not become a non-zero exit.
-func (r *registry) stop(ctx context.Context, log *slog.Logger) {
+func (r *registry[K, V]) stop(ctx context.Context, log *slog.Logger) {
 	r.mu.Lock()
 	r.closed = true
 	running := 0

@@ -48,8 +48,11 @@ with 62 places in their plans. Each is a constant with its reason beside it.
 | The cue | before 3 in 4 presses, within 20 s, cast at most 8 times | What a boss casts all the time tells nobody anything |
 | Adds are the reason | half the damage, and 15 points more than in the wait | The second part keeps out fights that always have adds |
 | Nothing to hit | not casting for a third of the wait | |
+| The target was away | 6 in 10 go 4 s without hitting it and are back on it as they press | They may keep casting, on adds. Tried last. 10 of 12 on heroic Ula'tek, which dives under; at most 5 of 12 on the other 15 holds (#103) |
 | Counts more | twice the damage of their other uses | Found the two moments a boss takes extra damage, and nothing else |
-| The first one leaves the health rule | another clock at least twice as tight | Below |
+| Something goes with it | at least half of theirs have it in time | A season ago Meteor took twice as long to come back, and on three bosses better players went without it in 51% to 76% of Combustions. This season it is 1% to 33%. The facts must not overrule what they do (#103) |
+| The potion belongs with a use | 6 in 10 drink it there | The same share that makes a place. On Ula'tek they save it for the one that hits the heart: 11 of 12 on heroic, all 12 on Mythic (#103) |
+| The first one leaves the health rule | another clock at least twice as tight, or the middle press more than 10 s from the health | Below |
 
 **The cooldown's length is measured,** because it changes between seasons: the shortest gap
 in any kill, rounded down to a step of five seconds. Rounded down because the quickest
@@ -62,6 +65,12 @@ than counted from a boss cast or from the pull. On one, better players press at 
 the boss gets there at 0:55: "wait for 90%" would have been wrong advice. On the other
 bosses no other clock was much tighter than the health, so half is a safe line between them,
 and the health wins near ties because it stays right in a slower raid.
+
+**What better players do goes before the talent** (#103, agreed with the owner on
+2026-12-17). On heroic Ula'tek their presses were too far apart for another clock to be twice as
+tight, so the plan said to wait for 90% health. The middle one had pressed 27 seconds before the
+boss got there. So the health is only the advice where the middle press is within 10 seconds of
+it. Of 17 plans this changed that one; in the others that go by health it is within 9 seconds.
 
 **The damage graph is smoothed by Warcraft Logs,** so a burst shows up to 8 seconds before
 it happened. The last 5 seconds of a wait are left out when asking what the damage landed

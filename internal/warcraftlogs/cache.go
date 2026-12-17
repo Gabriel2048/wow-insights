@@ -38,15 +38,19 @@ const (
 	// it to the next — which makes this the one cache here with a real hit
 	// rate across different subjects.
 	peerTTL = 24 * time.Hour
-	// killTTL is how long better players' kills of a boss are kept, and the
-	// rankings they were found on with them. A plan is made from 12 to 24 of
-	// them at about five points each, and the first player to open a boss pays
-	// for everyone that day. The cost is that a kill logged since is not in
-	// the plan until tomorrow.
+	// killTTL is how long better players' kills of a boss are kept. A plan is
+	// made from 12 to 24 of them at about five points each, and the first
+	// player to open a boss pays for everyone that day. The rankings they were
+	// found on are kept for rankingsTTL: in the first days of a raid, a page a
+	// day old can hide a plan that already exists, and a fresh one costs a
+	// point plus five for each kill that is new.
 	killTTL = 24 * time.Hour
 	// nightTTL is how long what cannot change is kept: a finished pull, a
 	// report nobody is adding to any more, and a region's realms.
 	nightTTL = 24 * time.Hour
+	// raidsTTL is how long the list of raids is kept. It changes a few times a
+	// year.
+	raidsTTL = 24 * time.Hour
 	// settledAfter is how long after its last event a report is taken to be
 	// finished. Until then it is kept no longer than any growing report.
 	settledAfter = 12 * time.Hour
@@ -101,6 +105,7 @@ type source interface {
 	cohortSource
 	killSource
 	nightSource
+	Raids(ctx context.Context) ([]Raid, error)
 }
 
 // Cache remembers what the API has already been asked, so that a second look
@@ -138,9 +143,10 @@ type Cache struct {
 	// The two halves of a cohort, cached apart because they age apart.
 	rankings *store[rankingsKey, []rankedPeer]
 	peers    *store[PullRef, *Peer]
-	// And the two halves of a plan's kills, which are kept alike.
+	// And the two halves of a plan's kills, for the same reason.
 	killRanks *store[rankingsKey, rankedPage]
 	kills     *store[killKey, killAnswer]
+	raids     *store[struct{}, []Raid]
 	// What finding a player's nights reads, and the pulls in them.
 	realmLists  *store[int, []realm]
 	characters  *store[character, []reportSpan]
@@ -233,6 +239,7 @@ func NewCache(src source) *Cache {
 		peers:     newStore[PullRef, *Peer](maxPeers),
 		killRanks: newStore[rankingsKey, rankedPage](maxEntries),
 		kills:     newStore[killKey, killAnswer](maxKills),
+		raids:     newStore[struct{}, []Raid](1),
 
 		realmLists:  newStore[int, []realm](maxEntries),
 		characters:  newStore[character, []reportSpan](maxEntries),
@@ -365,7 +372,7 @@ func (c *Cache) Kills(ctx context.Context, q KillQuery, know knowledge.Knowledge
 func (c *Cache) killRankings(ctx context.Context, q KillQuery, partition int) (rankedPage, error) {
 	v, hit, err := c.killRanks.do(ctx, q.rankingsKey(partition), func(ctx context.Context) (rankedPage, time.Duration, error) {
 		page, err := c.src.killRankings(ctx, q, partition)
-		return page, c.killTTL, err
+		return page, c.rankingsTTL, err
 	})
 	c.note(hit)
 	return v, err
@@ -385,6 +392,17 @@ func (c *Cache) killPull(ctx context.Context, r rankedPeer, know knowledge.Knowl
 		return nil, err
 	}
 	return v.pull, v.unreadable
+}
+
+// Raids lists the raids, once a day. Every caller gets the same slice and must
+// not change it.
+func (c *Cache) Raids(ctx context.Context) ([]Raid, error) {
+	v, hit, err := c.raids.do(ctx, struct{}{}, func(ctx context.Context) ([]Raid, time.Duration, error) {
+		raids, err := c.src.Raids(ctx)
+		return raids, raidsTTL, err
+	})
+	c.note(hit)
+	return v, err
 }
 
 // Nights finds a player's nights from what is remembered of each report.

@@ -40,6 +40,7 @@ import (
 //	BossFights {code, encounter, difficulty}     -> bossfights-<encounter>-<difficulty>
 //	NightEvents {code, ids, source, ...}         -> nightevents-<source>-<ids>-<where each stream starts>
 //	PullDamage {code, id, source, ...}           -> pulldamage-<id>-<source>
+//	Raids                                        -> raids
 //
 // start is part of the cast keys because it is the pagination cursor. The
 // subject's report code is deliberately absent from every key — see Redact.
@@ -58,7 +59,7 @@ import (
 func key(op string, vars map[string]any) (string, error) {
 	name := strings.ToLower(op)
 	switch op {
-	case "RateLimit", "Report", "MasterData":
+	case "RateLimit", "Report", "MasterData", "Raids":
 		return name, nil
 	case "Fight":
 		return name + "-" + number(vars["id"]), nil

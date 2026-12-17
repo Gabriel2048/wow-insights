@@ -223,12 +223,12 @@ func TestFixtureComparesThePlayerWithBothCohorts(t *testing.T) {
 	s := recordedServer(t, replay)
 	for target, want := range map[string][]string{
 		"/report/" + replay.Code() + "/fight/29/analysis?player=5": {
-			"yours 180k while active; the best 10 at item level 323–325: median 237k",
-			"yours 180k while active; the top 5: median 255k",
+			"yours 180k while active; the best 10 at item level 323–325: median 256k",
+			"yours 180k while active; the top 5: median 344k",
 		},
 		"/report/" + replay.Code() + "/fight/35/analysis?player=5": {
 			"a wipe is never ranked",
-			"yours 118k while active; the top 5: median 279k",
+			"yours 118k while active; the top 5: median 326k",
 		},
 	} {
 		serve(s, "POST", target)
@@ -239,5 +239,21 @@ func TestFixtureComparesThePlayerWithBothCohorts(t *testing.T) {
 				t.Errorf("%s does not say %q", target, w)
 			}
 		}
+	}
+}
+
+// The plan over production code: both recorded bosses, from the front page's
+// link to a finished plan, read from better players' recorded kills.
+func TestFixtureMakesThePlanForARecordedBoss(t *testing.T) {
+	s := recordedServer(t, openRecording(t))
+	front := opened(t, s, "/")
+	for target, want := range map[string][]string{
+		"/boss/3429/4/Mage/Fire": {"The Coiled Altar", "Counted from the start of each stage", "Intermission", "Zul'jan"},
+		"/boss/3492/4/Mage/Fire": {"Ula'tek", "Drink the potion with Stage One's 3rd one.", "Hold Stage Three's 1st one until there is something to hit.", "until you can hit Ula'tek again", "The first one doesn't go by 90% health here."},
+	} {
+		mustSay(t, front, `href="`+target+`"`)
+		page := planned(t, s, target)
+		mustSay(t, page, want...)
+		mustSay(t, page, "12 best Fire Mage kills", "When to press Combustion", "What goes with each Combustion", "?dd=15")
 	}
 }

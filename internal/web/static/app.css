@@ -1052,6 +1052,7 @@ body.index form {
     align-items: center;
     gap: 1rem;
     width: min(90vw, 32rem);
+    margin: 0 auto 2rem;
 }
 
 body.index input[type="url"] {
@@ -1081,6 +1082,10 @@ body.index .error {
     border-radius: 0.5rem;
     background: #2a1619;
     color: #ffb4b4;
+}
+
+body.index a {
+    color: var(--cast);
 }
 
 body.index .report {
@@ -1154,6 +1159,151 @@ body.error p { line-height: 1.5; }
 body.error .status { color: #8a93a2; font-size: 0.85rem; }
 body.error a { color: var(--cast); }
     
+
+/* ---- the plan for a boss (body.boss) ---- */
+body.boss {
+    margin: 0 auto;
+    max-width: 70rem;
+    padding: 1.5rem;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    --plan: #e0a22b;
+    --meteor: var(--boss);
+}
+
+body.boss a { color: var(--cast); }
+body.boss a:focus-visible, body.boss button:focus-visible, body.boss .scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.boss h1 { margin: 0.5rem 0 0.25rem; font-size: 1.75rem; line-height: 1.2; }
+body.boss h2 { margin: 0 0 0.35rem; font-size: 1.3rem; }
+body.boss .meta { margin: 0 0 1.5rem; color: var(--muted); }
+body.boss section { margin: 0 0 2rem; }
+body.boss .todo { margin: 0 0 0.35rem; max-width: 84ch; font-size: 1.06rem; }
+body.boss .todo .tag { color: var(--warn); }
+body.boss .reason { margin: 0 0 0.35rem; max-width: 84ch; color: var(--text-soft); }
+body.boss .reason strong { color: var(--text); }
+body.boss .hint { margin: 0.5rem 0 0; max-width: 84ch; font-size: 0.875rem; color: var(--muted); }
+
+body.boss .notice {
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.8rem;
+    border-left: 3px solid var(--warn);
+    background: rgba(255, 176, 60, 0.08);
+}
+
+body.boss .from, body.boss .empty {
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--surface-2);
+    border-radius: 0.5rem;
+    background: var(--surface);
+}
+
+body.boss .from {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+}
+
+body.boss .from p { flex: 1 1 26rem; margin: 0; color: var(--text-soft); }
+body.boss .from nav { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+body.boss .from nav a {
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+    background: var(--surface-1);
+    color: var(--text);
+    text-decoration: none;
+}
+
+body.boss .from nav a[aria-current] { border-color: var(--accent); background: #24304d; }
+
+body.boss .empty { max-width: 60ch; padding: 1.5rem; }
+body.boss .empty p { margin: 0 0 1rem; color: var(--text-soft); }
+body.boss .empty p:last-child { margin-bottom: 0; }
+body.boss .empty.working h2::after { content: "\2026"; }
+
+body.boss button {
+    padding: 0.7rem 1.25rem;
+    font: inherit;
+    border: 0;
+    border-radius: 0.4rem;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+}
+
+body.boss .scroll {
+    margin-top: 0.9rem;
+    overflow-x: auto;
+    border: 1px solid var(--surface-2);
+    border-radius: 0.5rem;
+    background: var(--surface);
+}
+
+/* A picture is rows of a name and a lane, all the lanes on one axis. The room
+   on the right is for a label centred on something near the end. */
+body.boss .chart { min-width: 54rem; padding: 0.75rem 2.5rem 0.75rem 1rem; box-sizing: border-box; }
+body.boss .chart.beside { min-width: 38rem; }
+body.boss .chart .row { display: grid; grid-template-columns: 11rem minmax(0, 1fr); align-items: center; font-size: 0.8rem; color: var(--text-dim); }
+body.boss .chart .name { padding-right: 0.75rem; line-height: 1.3; }
+body.boss .chart .name strong { color: var(--text); }
+body.boss .chart .lane { position: relative; height: 1.4rem; }
+body.boss .chart .lane > * { position: absolute; box-sizing: border-box; }
+
+body.boss .minutes .minute { transform: translateX(-50%); white-space: nowrap; color: var(--muted); }
+
+body.boss .stage { top: 0; height: 100%; padding: 0 0.35rem; border-left: 1px solid var(--rule); background: rgba(255, 255, 255, 0.04); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.boss .stage:nth-of-type(even) { background: rgba(255, 255, 255, 0.09); }
+body.boss .stage.intermission { background: rgba(150, 120, 255, 0.18); }
+
+body.boss .bosscast { top: 0.35rem; height: 0.7rem; min-width: 3px; border-radius: 1px; background: var(--text-dim); }
+
+body.boss .ranges .lane { height: 3.4rem; }
+body.boss .range { bottom: 0.4rem; height: 1.5rem; min-width: 2px; background: color-mix(in srgb, var(--plan) 38%, transparent); }
+body.boss .range.vague { border: 1px dashed var(--muted-2); background: none; }
+body.boss .aim { bottom: 0.25rem; width: 4px; height: 1.8rem; margin-left: -2px; background: var(--plan); }
+body.boss .aim.vague { background: none; }
+body.boss .aim span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-weight: 600; white-space: nowrap; color: var(--text); }
+body.boss .aim.vague span { font-weight: 400; color: var(--muted); }
+
+body.boss .drink .middle { --mark: var(--raidcd); border-radius: 50%; }
+body.boss th .potion { display: block; font-size: 0.8rem; font-weight: 400; color: var(--raidcd); }
+
+body.boss .you .lane { height: 2.4rem; border-top: 1px solid var(--border-soft); }
+
+body.boss .press .lane { height: 3.2rem; margin: 0.15rem 0; }
+body.boss .press { --mark: var(--meteor); }
+body.boss .press.potion { --mark: var(--raidcd); }
+body.boss .running { top: 0; height: 100%; border-left: 3px solid var(--plan); background: color-mix(in srgb, var(--plan) 22%, transparent); }
+body.boss .intime { bottom: 0; height: 4px; background: var(--mark); }
+body.boss .dot { top: calc(0.5rem + var(--row) * 0.4rem); width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--mark); opacity: 0.5; }
+body.boss .middle { top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid var(--surface); background: var(--mark); transform: rotate(45deg); }
+body.boss .potion .middle { border-radius: 50%; }
+
+body.boss .key { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 0.6rem 0 0; padding: 0; list-style: none; font-size: 0.8rem; color: var(--muted); }
+body.boss .key li::before { content: ""; display: inline-block; width: 0.8rem; height: 0.7rem; margin-right: 0.4rem; }
+body.boss .key .press::before { display: none; }
+body.boss .key .middle { display: inline-block; width: 10px; height: 10px; margin: 0 0.5rem 0 0.15rem; border: 0; }
+body.boss .key .k-running::before { background: color-mix(in srgb, var(--plan) 38%, transparent); }
+body.boss .key .k-aim::before { width: 4px; height: 0.9rem; vertical-align: -2px; background: var(--plan); }
+body.boss .key .k-range::before { background: color-mix(in srgb, var(--plan) 38%, transparent); }
+body.boss .key .k-vague::before { box-sizing: border-box; border: 1px dashed var(--muted-2); }
+body.boss .key .k-bosscast::before { width: 0.6rem; background: var(--text-dim); }
+body.boss .key .k-intime::before { height: 4px; vertical-align: 3px; background: var(--meteor); }
+
+body.boss table { width: 100%; min-width: 54rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+body.boss .with table { min-width: 38rem; }
+body.boss th, body.boss td { padding: 0.7rem 0.9rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-soft); }
+body.boss tbody tr:last-child > * { border-bottom: 0; }
+body.boss thead th { font-size: 0.8rem; font-weight: 600; color: var(--text-dim); background: var(--surface-1); }
+body.boss td { color: var(--text-soft); }
+body.boss td strong { color: var(--text); }
+body.boss .sat { white-space: nowrap; }
+body.boss .between { display: block; font-size: 0.8rem; color: var(--muted); }
+body.boss a.ability { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--cast); }
+
 
 /* ---- the analysis page (body.analysis) ---- */
 

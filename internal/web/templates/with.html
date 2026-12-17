@@ -1,0 +1,47 @@
+{{/* What goes with the cooldown: what to do, a picture of the seconds around it,
+     and the table. Takes a view.BossPlan. */}}
+{{define "with"}}
+<section class="with">
+    <h2>What goes with each {{.Cooldown}}</h2>
+    {{with .With.Do}}<p class="todo"><strong class="tag">What to do:</strong> {{.}}</p>{{end}}
+
+    {{with .Beside}}
+    <p class="hint">Each small mark is one player pressing it once, and the big mark is the middle.</p>
+    <div class="scroll" tabindex="0" role="group" aria-label="What better players press in the seconds around {{$.Cooldown}}:{{range .Rows}} {{.Name}}, {{.Side}}.{{end}}">
+    <div class="chart beside">
+        <div class="row minutes"><span class="name"></span><div class="lane">
+            {{range .Seconds}}<span class="minute" style="left: {{printf "%.3f" .Percent}}%">{{.Label}}</span>{{end}}
+        </div></div>
+        {{range .Rows}}
+        <div class="row press{{if .Potion}} potion{{end}}"><span class="name"><strong>{{if .Potion}}Potion{{else}}{{.Name}}{{end}}</strong><br>{{.Side}}</span><div class="lane">
+            {{with $.Beside.Running}}<div class="running" style="left: {{printf "%.3f" .StartPercent}}%; width: {{printf "%.3f" .WidthPercent}}%" title="{{.Title}}"></div>{{end}}
+            {{template "bars" .InTime}}
+            {{range .Each}}<span class="dot" style="left: {{printf "%.3f" .Percent}}%; --row: {{.Row}}"></span>{{end}}
+            <span class="middle" style="left: {{printf "%.3f" .At}}%"></span>
+        </div></div>
+        {{end}}
+    </div>
+    </div>
+    <ul class="key">
+        {{range .Rows}}<li class="press{{if .Potion}} potion{{end}}"><span class="middle"></span>{{if .Potion}}Potion{{else}}{{.Name}}{{end}}</li>{{end}}
+        <li class="k-running">{{$.Cooldown}} is running</li>
+        {{range .Rows}}{{if .InTime.Bars}}<li class="k-intime">{{.Name}} is in time here</li>{{end}}{{end}}
+    </ul>
+    {{end}}
+
+    <div class="scroll" tabindex="0">
+    <table>
+        <thead><tr>
+            <th scope="col">What</th>
+            <th scope="col">Better players</th>
+            <th scope="col">Why</th>
+        </tr></thead>
+        <tbody>
+        {{range .With.Rows}}
+        <tr><th scope="row">{{.Label}}</th><td><strong>{{.Theirs}}</strong></td><td>{{.Why}}</td></tr>
+        {{end}}
+        </tbody>
+    </table>
+    </div>
+</section>
+{{end}}

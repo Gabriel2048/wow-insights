@@ -255,6 +255,14 @@ var (
   } }
 }`}
 
+	// raidsOp is every zone of every season with its bosses. The current raid
+	// is found among them; the older ones are how a boss of another season
+	// gets its name.
+	raidsOp = operation{"Raids", `query Raids {
+  ` + budgetFragment + `
+  worldData { expansions { zones { id name frozen encounters { id name } difficulties { id } } } }
+}`}
+
 	castPageOp = operation{"CastPage", `query CastPage($code: String!, $id: Int!, $source: Int!, $start: Float!, $end: Float!) {
   ` + budgetFragment + `
   reportData { report(code: $code) {
@@ -266,7 +274,7 @@ var (
 
 // operations lists every document, for the tests that hold them to the rules.
 var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timelineOp, castPageOp, rankingsOp, peerOp, killOp,
-	realmsOp, characterReportsOp, bossFightsOp, nightEventsOp, pullDamageOp}
+	realmsOp, characterReportsOp, bossFightsOp, nightEventsOp, pullDamageOp, raidsOp}
 
 // expensive names the operations the budget guard applies to: the ones that
 // cost real points. A report's fight list and its master data are cheap and
@@ -279,7 +287,7 @@ var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timel
 func (op operation) expensive() bool {
 	switch op.name {
 	case fightOp.name, timelineOp.name, castPageOp.name, rankingsOp.name, peerOp.name, killOp.name,
-		realmsOp.name, characterReportsOp.name, bossFightsOp.name, nightEventsOp.name, pullDamageOp.name:
+		realmsOp.name, characterReportsOp.name, bossFightsOp.name, nightEventsOp.name, pullDamageOp.name, raidsOp.name:
 		return true
 	}
 	return false

@@ -308,6 +308,17 @@ func (r *redactor) scopedTo(k string) *redactor {
 	if aboutOthers(k) {
 		return r
 	}
+	if k == "raids" {
+		// Nothing but the names of raids and bosses, going back years. A player
+		// or a realm that shares one is a coincidence, as in a kill's tables.
+		codes := &redactor{}
+		for _, rule := range r.rules {
+			if rule.kind == reportCode {
+				codes.rules = append(codes.rules, rule)
+			}
+		}
+		return codes
+	}
 	own := &redactor{targets: strings.HasPrefix(k, "pulldamage-")}
 	for _, rule := range r.rules {
 		if !rule.others {
@@ -370,6 +381,22 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 	if report, ok := lookup(tree, "data", "reportData", "report").(map[string]any); ok {
 		if _, has := report["title"]; has {
 			report["title"] = FakeTitle
+		}
+	}
+	// A ranked kill says which guild made it. The name is replaced where it
+	// stands and gets no rule: guilds are named for ordinary words, and a rule
+	// would rename every spell that shares one.
+	for _, row := range gather(tree, strings.Split(fightGuilds, ".")) {
+		guild, ok := row.(map[string]any)
+		if !ok {
+			continue
+		}
+		guild["name"] = FakeGuild
+		r.realmOf(guild)
+	}
+	for _, row := range gather(tree, strings.Split(fightCharacters, ".")) {
+		if character, ok := row.(map[string]any); ok {
+			r.realmOf(character)
 		}
 	}
 	r.realms(tree)
@@ -438,6 +465,24 @@ func (r *redactor) apply(body []byte) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(text), nil
+}
+
+// realmOf replaces the realm of a guild or a character in a fight's rankings.
+// The roster the rules come from spells "Twisting Nether" as one word and the
+// rankings do not, so the rules alone leave it standing.
+func (r *redactor) realmOf(of map[string]any) {
+	server, ok := of["server"].(map[string]any)
+	if !ok {
+		return
+	}
+	name, _ := server["name"].(string)
+	server["name"] = FakeRealm
+	for _, rule := range r.rules {
+		if rule.kind == serverName && strings.EqualFold(condense(rule.real), condense(name)) {
+			server["name"] = rule.fake
+			return
+		}
+	}
 }
 
 // realms cuts a region's list of realms down to those somebody in the recording

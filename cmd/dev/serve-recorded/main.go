@@ -79,6 +79,7 @@ func run(ctx context.Context, args []string, stderr io.Writer, logger *slog.Logg
 func announce(logger *slog.Logger, replay *fixture.Replay, wcl *warcraftlogs.Client, port string) {
 	base := "http://localhost:" + port
 	logger.Info("serving the recording; Warcraft Logs is not contacted", "dir", replay.Dir())
+	logger.Info(base+"/", "page", "the current raid's bosses, each with its plan; only the recorded ones can be made")
 	logger.Info(base + "/?url=" + replay.Code())
 
 	report, err := wcl.Report(context.Background(), replay.Code())
