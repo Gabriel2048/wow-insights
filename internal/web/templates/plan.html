@@ -34,6 +34,13 @@
         <div class="row you"><span class="name"><strong>You</strong><br>no pulls yet</span><div class="lane"></div></div>
     </div>
     </div>
+    <ul class="key">
+        {{if .Agreed}}<li class="k-aim">When to press {{$.Cooldown}}</li>
+        <li class="k-range">8 in 10 better players press it here</li>{{end}}
+        {{if .Vague}}<li class="k-vague">8 in 10 press it here, too far apart to say when</li>{{end}}
+        {{if .Potion}}<li class="press potion"><span class="middle"></span>Potion</li>{{end}}
+        {{if .Watched}}<li class="k-bosscast">The boss casts it</li>{{end}}
+    </ul>
     {{end}}
 
     {{if .Rows}}

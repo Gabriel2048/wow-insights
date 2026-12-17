@@ -123,6 +123,10 @@ func TestAPlanBeforeTheFirstPull(t *testing.T) {
 	if !strings.Contains(page, `<span class="middle"></span>Meteor</li>`) || strings.Contains(page, `<span class="middle"></span>Potion</li>`) {
 		t.Error("the legend does not name the marks that are in the picture, and only those")
 	}
+	mustSay(t, page, "8 in 10 better players press it here", "The boss casts it")
+	if strings.Contains(page, "too far apart to say when") {
+		t.Error("the legend explains a mark that is not in the picture")
+	}
 	if !strings.Contains(page, `<table>`) || strings.Contains(page, "Make the plan") {
 		t.Error("the finished page has no table, or still asks to be started")
 	}

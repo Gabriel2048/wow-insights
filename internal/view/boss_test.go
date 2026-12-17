@@ -57,6 +57,9 @@ func TestTheChartSaysWhatTheTableSays(t *testing.T) {
 			t.Errorf("%s has the potion in the chart: %v, in the table: %v; want %v", v.Rows[i].Label, aim.Potion, v.Rows[i].TakesPotion(), want)
 		}
 	}
+	if c := v.Chart; !c.Agreed || !c.Vague || !c.Potion {
+		t.Errorf("the legend leaves out a mark that is drawn: agreed %v, vague %v, potion %v", c.Agreed, c.Vague, c.Potion)
+	}
 	if got := v.Chart.Aims[1].Label; got != v.Rows[1].When() {
 		t.Errorf("the chart says %q and the table %q", got, v.Rows[1].When())
 	}

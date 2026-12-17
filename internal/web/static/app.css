@@ -1287,6 +1287,10 @@ body.boss .key li::before { content: ""; display: inline-block; width: 0.8rem; h
 body.boss .key .press::before { display: none; }
 body.boss .key .middle { display: inline-block; width: 10px; height: 10px; margin: 0 0.5rem 0 0.15rem; border: 0; }
 body.boss .key .k-running::before { background: color-mix(in srgb, var(--plan) 38%, transparent); }
+body.boss .key .k-aim::before { width: 4px; height: 0.9rem; vertical-align: -2px; background: var(--plan); }
+body.boss .key .k-range::before { background: color-mix(in srgb, var(--plan) 38%, transparent); }
+body.boss .key .k-vague::before { box-sizing: border-box; border: 1px dashed var(--muted-2); }
+body.boss .key .k-bosscast::before { width: 0.6rem; background: var(--text-dim); }
 body.boss .key .k-intime::before { height: 4px; vertical-align: 3px; background: var(--meteor); }
 
 body.boss table { width: 100%; min-width: 54rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
