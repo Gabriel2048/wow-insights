@@ -50,7 +50,7 @@ with 62 places in their plans. Each is a constant with its reason beside it.
 | Nothing to hit | not casting for a third of the wait | |
 | Counts more | twice the damage of their other uses | Found the two moments a boss takes extra damage, and nothing else |
 | Something goes with it | at least half of theirs have it in time | A season ago Meteor took twice as long to come back, and on three bosses better players went without it in 51% to 76% of Combustions. This season it is 1% to 33%. The facts must not overrule what they do (#103) |
-| The first one leaves the health rule | another clock at least twice as tight | Below |
+| The first one leaves the health rule | another clock at least twice as tight, or the middle press more than 10 s from the health | Below |
 
 **The cooldown's length is measured,** because it changes between seasons: the shortest gap
 in any kill, rounded down to a step of five seconds. Rounded down because the quickest
@@ -63,6 +63,12 @@ than counted from a boss cast or from the pull. On one, better players press at 
 the boss gets there at 0:55: "wait for 90%" would have been wrong advice. On the other
 bosses no other clock was much tighter than the health, so half is a safe line between them,
 and the health wins near ties because it stays right in a slower raid.
+
+**What better players do goes before the talent** (#103, agreed with the owner on
+2026-12-17). On heroic Ula'tek their presses were too far apart for another clock to be twice as
+tight, so the plan said to wait for 90% health. The middle one had pressed 27 seconds before the
+boss got there. So the health is only the advice where the middle press is within 10 seconds of
+it. Of 17 plans this changed that one; in the others that go by health it is within 9 seconds.
 
 **The damage graph is smoothed by Warcraft Logs,** so a burst shows up to 8 seconds before
 it happened. The last 5 seconds of a wait are left out when asking what the damage landed

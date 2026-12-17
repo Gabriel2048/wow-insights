@@ -58,6 +58,11 @@ const (
 	// Half: on 13 bosses the best other clock was either under 0.35 of the
 	// range counted from health, or over 0.6.
 	tiedCloser = 0.5
+	// aroundHealth is how far from the boss reaching that health the middle
+	// one of them may press and still be said to wait for it. What better
+	// players do goes before what a talent suggests. On 17 plans the middle
+	// was within 9 seconds, or 27 and 42 seconds early.
+	aroundHealth = 10 * time.Second
 )
 
 // Cue is a boss cast to watch for before pressing.
@@ -151,8 +156,9 @@ func bossEvents(casts []warcraftlogs.BossCast) map[string][]warcraftlogs.BossCas
 // say it does and better players don't show otherwise.
 //
 // The health is right even in a raid that is slower than theirs, where every
-// time is wrong. But on some bosses they plainly go by something else: with
-// the first adds, or long before the boss is low enough.
+// time is wrong. But what they do goes first, and on some bosses they plainly
+// go by something else: with the first adds, or long before the boss is low
+// enough.
 func waitForHealth(p *Place, presses []press, steady time.Duration, below float64) {
 	if below == 0 {
 		return
@@ -164,6 +170,9 @@ func waitForHealth(p *Place, presses []press, steady time.Duration, below float6
 		}
 	}
 	if len(drops) > 0 {
+		if median(after).Abs() > aroundHealth {
+			return
+		}
 		low, high := eightInTen(after)
 		other := p.High - p.Low
 		if p.Cue != nil {

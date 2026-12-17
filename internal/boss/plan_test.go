@@ -452,6 +452,29 @@ func TestTheFirstOneGoesByWhatBetterPlayersGoBy(t *testing.T) {
 	}
 }
 
+// On heroic Ula'tek better players pressed at 0:03 to 0:13 and the boss was
+// under 90% at 0:33. Their times were too far apart for the clock to be twice
+// as tight, and the plan said to wait for the health nobody had waited for.
+func TestNobodyIsToldToWaitForAHealthBetterPlayersDoNotWaitFor(t *testing.T) {
+	first := func(away float64) Place {
+		return places(t, firstKills(
+			func(i float64) float64 { return 20 + i },
+			func(i float64) float64 { return 20 + i - away },
+			func(i float64) float64 { return 1 }), 2)[0]
+	}
+	for _, away := range []float64{-27, 12} {
+		if p := first(away); p.BelowHealth != 0 || p.When() != "0:25" {
+			t.Errorf("pressed %v seconds from the health, the plan says %q, want when they press", away, p.When())
+		}
+	}
+	// A few seconds off is still waiting for it.
+	for _, away := range []float64{-5, 8} {
+		if p := first(away); p.BelowHealth == 0 {
+			t.Errorf("pressed %v seconds from the health, the plan says %q, want the health", away, p.When())
+		}
+	}
+}
+
 // Which of two bosses a player is given decides their timing, so each job is
 // its own plan. One player who starts elsewhere is not a job.
 func TestEachJobHasItsOwnPlan(t *testing.T) {
