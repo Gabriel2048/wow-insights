@@ -23,6 +23,7 @@
     </div>
     </div>
     <ul class="key">
+        {{range .Rows}}<li class="press{{if .Potion}} potion{{end}}"><span class="middle"></span>{{if .Potion}}Potion{{else}}{{.Name}}{{end}}</li>{{end}}
         <li class="k-running">{{$.Cooldown}} is running</li>
         {{range .Rows}}{{if .InTime.Bars}}<li class="k-intime">{{.Name}} is in time here</li>{{end}}{{end}}
     </ul>

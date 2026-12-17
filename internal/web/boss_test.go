@@ -118,6 +118,11 @@ func TestAPlanBeforeTheFirstPull(t *testing.T) {
 		"Zul'jan",
 		"What goes with each Combustion", "What to do:", "Meteor",
 		"tooltips.js")
+	// The picture's marks are explained: a diamond is Meteor here, and nobody
+	// in these kills drank a potion, so there is no circle to explain.
+	if !strings.Contains(page, `<span class="middle"></span>Meteor</li>`) || strings.Contains(page, `<span class="middle"></span>Potion</li>`) {
+		t.Error("the legend does not name the marks that are in the picture, and only those")
+	}
 	if !strings.Contains(page, `<table>`) || strings.Contains(page, "Make the plan") {
 		t.Error("the finished page has no table, or still asks to be started")
 	}
