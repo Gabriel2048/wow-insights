@@ -1268,6 +1268,9 @@ body.boss .aim.vague { background: none; }
 body.boss .aim span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-weight: 600; white-space: nowrap; color: var(--text); }
 body.boss .aim.vague span { font-weight: 400; color: var(--muted); }
 
+body.boss .drink .middle { --mark: var(--raidcd); border-radius: 50%; }
+body.boss th .potion { display: block; font-size: 0.8rem; font-weight: 400; color: var(--raidcd); }
+
 body.boss .you .lane { height: 2.4rem; border-top: 1px solid var(--border-soft); }
 
 body.boss .press .lane { height: 3.2rem; margin: 0.15rem 0; }

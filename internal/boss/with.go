@@ -57,15 +57,25 @@ type Beside struct {
 
 // goesWith measures what goes with the cooldown. cooldown is how long that
 // itself takes to come back.
-func goesWith(pulls []pull, cooldown time.Duration, facts knowledge.Coaching) With {
+func goesWith(pulls []pull, places []Place, cooldown time.Duration, facts knowledge.Coaching) With {
 	w := With{Lasts: facts.Cooldown.Lasts}
 	var do []string
 	big := facts.Cooldown
 
-	if b, ok := potion(pulls, facts.Potions); ok {
-		b.Side = side(b.Middle, big.Name)
+	var potions []Place
+	for _, p := range places {
+		if p.TakesPotion() {
+			potions = append(potions, p)
+		}
+	}
+	switch {
+	case len(potions) > 0:
+		p := potions[0]
+		b := Beside{Name: "potion", Potion: true, Each: p.potionEach, Middle: p.PotionAt, Side: side(p.PotionAt, big.Name)}
 		w.Beside = append(w.Beside, b)
-		w.Rows = append(w.Rows, WithRow{"Damage potion", b.Side, facts.Potions.Why})
+		w.Rows = append(w.Rows, WithRow{"Damage potion", "With " + p.name() + apart(p.PotionAt), whyPotion(p, facts.Potions)})
+	case drinkers(pulls, facts.Potions) >= mostShare:
+		w.Rows = append(w.Rows, WithRow{"Damage potion", "Better players don't agree", fmt.Sprintf("They drink one, but not with the same %s.", big.Name)})
 	}
 	for _, r := range facts.Ready {
 		b, missing, of := inTime(pulls, r, big.Lasts)
@@ -110,10 +120,16 @@ func goesWith(pulls []pull, cooldown time.Duration, facts knowledge.Coaching) Wi
 		}
 	}
 	if row, ok := secondPotion(pulls, facts.Potions); ok {
+		if len(potions) > 1 {
+			row.Why += fmt.Sprintf(" Most of them drink it with %s.", potions[1].name())
+		}
 		w.Rows = append(w.Rows, row)
 	}
 	if len(do) > 0 {
 		w.Do = capital(strings.Join(do, ", and ")) + "."
+	}
+	if len(potions) > 0 {
+		w.Do = strings.TrimSpace(fmt.Sprintf("Drink the potion with %s. %s", potions[0].name(), w.Do))
 	}
 	return w
 }
@@ -141,25 +157,46 @@ func inTime(pulls []pull, r knowledge.ReadyWith, lasts time.Duration) (b Beside,
 	return b, missing, of
 }
 
-// potion lines the damage potions up with the cooldown. ok is false when fewer
-// than most of them drank one, which is also how a table of last season's
-// potions looks.
-func potion(pulls []pull, potions knowledge.Potions) (b Beside, ok bool) {
-	b = Beside{Name: "potion", Potion: true}
-	drank := 0
-	for _, p := range pulls {
-		potions := p.potions(potions)
-		if len(potions) > 0 {
-			drank++
-		}
-		for _, t := range potions {
-			if at, ok := nearest(p.uses, t); ok {
-				b.Each = append(b.Each, t-at)
-			}
+// potionsBeside are the potions drunk near these presses, one at most for each,
+// counted from the press.
+func potionsBeside(presses []press, potions knowledge.Potions) []time.Duration {
+	var out []time.Duration
+	for _, u := range presses {
+		if at, ok := nearest(u.pull.potions(potions), u.at); ok {
+			out = append(out, at-u.at)
 		}
 	}
-	b.Middle = median(b.Each)
-	return b, len(b.Each) > 0 && float64(drank) >= mostShare*float64(len(pulls))
+	return out
+}
+
+// drinkers is the share of them that drank a potion at all. A table of last
+// season's potions finds nobody.
+func drinkers(pulls []pull, potions knowledge.Potions) float64 {
+	n := 0
+	for _, p := range pulls {
+		if len(p.potions(potions)) > 0 {
+			n++
+		}
+	}
+	return float64(n) / float64(max(1, len(pulls)))
+}
+
+// whyPotion is why the potion goes with this use. The reason in the facts is
+// about the boss's first health and holds only for a first use that waits for
+// it. Elsewhere there is what the kills show: how many drink it, what they hit,
+// and whether this use brings more. That last number has the potion in it, so
+// it says so.
+func whyPotion(p Place, potions knowledge.Potions) string {
+	many := fmt.Sprintf("%d of %d better players drink it here.", p.Potions, p.Kills)
+	switch {
+	case p.First && p.BelowHealth > 0:
+		return many + " " + potions.Why
+	case p.Target == "":
+		return many
+	case p.CountsMore():
+		return many + fmt.Sprintf(" They hit %s with it, and do %s times as much damage as during their other ones, the potion included.", p.Target, times1(p.Worth))
+	}
+	return many + fmt.Sprintf(" They hit %s with it.", p.Target)
 }
 
 // secondPotion counts who drank again in the pulls long enough for it. How
@@ -257,6 +294,17 @@ func nearest(moments []time.Duration, to time.Duration) (time.Duration, bool) {
 		}
 	}
 	return best, found
+}
+
+// apart says how far from the press something is, when it isn't with it.
+func apart(d time.Duration) string {
+	switch {
+	case d.Abs() < together:
+		return ""
+	case d < 0:
+		return fmt.Sprintf(", %s before it", seconds(max(time.Second, -d)))
+	}
+	return fmt.Sprintf(", %s into it", seconds(max(time.Second, d)))
 }
 
 // side says where something goes beside the cooldown.

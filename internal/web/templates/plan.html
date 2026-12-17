@@ -28,6 +28,9 @@
             <span class="aim{{if .Vague}} vague{{end}}" style="left: {{printf "%.3f" .Percent}}%"><span>{{.Label}}</span></span>
             {{end}}
         </div></div>
+        {{if .Potion}}<div class="row drink"><span class="name">Drink the potion</span><div class="lane">
+            {{range .Aims}}{{if .Potion}}<span class="middle" style="left: {{printf "%.3f" .Percent}}%"></span>{{end}}{{end}}
+        </div></div>{{end}}
         <div class="row you"><span class="name"><strong>You</strong><br>no pulls yet</span><div class="lane"></div></div>
     </div>
     </div>
@@ -47,7 +50,7 @@
         <tbody>
         {{range .Rows}}
         <tr>
-            <th scope="row">{{.Label}}</th>
+            <th scope="row">{{.Label}}{{if .TakesPotion}}<span class="potion">with the potion</span>{{end}}</th>
             <td>&ndash;</td>
             <td><strong>{{.When}}</strong><span class="between">8 in 10: {{.Between}}</span></td>
             <td class="sat">{{with .Sat}}{{.}}{{else}}&ndash;{{end}}</td>

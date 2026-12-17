@@ -18,7 +18,7 @@ func plannedJob() boss.Job {
 		Cooldown: "Combustion", Kills: 12, FromStage: true,
 		Places: []boss.Place{
 			{Spot: boss.Spot{Stage: "One", Visit: 1, Nth: 1}, Label: "One", First: true, Aim: at(12), Low: at(10), High: at(15), BelowHealth: 90, HealthAt: at(11), Cue: slam},
-			{Spot: boss.Spot{Stage: "Two", Visit: 1, Nth: 1}, Label: "Two, 1st", From: at(100), Aim: at(20), Low: at(16), High: at(26), Wait: at(2), Target: "Slam", Cue: slam},
+			{Spot: boss.Spot{Stage: "Two", Visit: 1, Nth: 1}, Label: "Two, 1st", From: at(100), Aim: at(20), Low: at(16), High: at(26), Wait: at(2), Target: "Slam", Cue: slam, Kills: 12, Potions: 11},
 			{Spot: boss.Spot{Stage: "Two", Visit: 1, Nth: 2}, Label: "Two, 2nd", From: at(100), Aim: at(85), Low: at(80), High: at(120), Wait: at(3)},
 		},
 		Fight: boss.Fight{
@@ -50,6 +50,11 @@ func TestTheChartSaysWhatTheTableSays(t *testing.T) {
 		}
 		if aim.Vague == v.Rows[i].Agreed() {
 			t.Errorf("%s: the chart and the table differ on whether better players agree", r.Name)
+		}
+	}
+	for i, aim := range v.Chart.Aims {
+		if want := i == 1; aim.Potion != want || v.Rows[i].TakesPotion() != want {
+			t.Errorf("%s has the potion in the chart: %v, in the table: %v; want %v", v.Rows[i].Label, aim.Potion, v.Rows[i].TakesPotion(), want)
 		}
 	}
 	if got := v.Chart.Aims[1].Label; got != v.Rows[1].When() {

@@ -60,7 +60,7 @@ func TestWhatGoesWithTheCooldown(t *testing.T) {
 		pressed(k, brew, 6)
 	})
 	for label, want := range map[string]string{
-		"Damage potion":                     "4 seconds before Big Cooldown",
+		"Damage potion":                     "With the 1st one, 4 seconds before it",
 		"Big Cooldown without Nuke in time": "17%", // 5 of 30
 		"From one Nuke to the next":         "30 seconds",
 		"Blast inside Big Cooldown":         "2.0 times",
@@ -69,7 +69,7 @@ func TestWhatGoesWithTheCooldown(t *testing.T) {
 			t.Errorf("%s: %q, want %q", label, got, want)
 		}
 	}
-	if want := "Press Nuke as soon as it's back, every 30 seconds, and save Blast for each Big Cooldown."; w.Do != want {
+	if want := "Drink the potion with the 1st one. Press Nuke as soon as it's back, every 30 seconds, and save Blast for each Big Cooldown."; w.Do != want {
 		t.Errorf("what to do is %q, want %q", w.Do, want)
 	}
 	// The cooldown is a minute and the nuke half of one.
@@ -116,6 +116,47 @@ func TestNothingIsSaidOfAPotionHardlyAnybodyDrank(t *testing.T) {
 		if r.Label == "Damage potion" {
 			t.Errorf("says %q from 4 of 10", r.Theirs)
 		}
+	}
+}
+
+// On heroic Ula'tek better players save the potion for the third Combustion,
+// when the boss's heart can be hit and they do twice the damage. The reason in
+// the facts is about the first seconds of the fight and is wrong there.
+func TestThePotionGoesWithTheUseBetterPlayersSaveItFor(t *testing.T) {
+	job := BuildPlan(tenKills(func(i int) warcraftlogs.Kill {
+		k := kill(10, 70, 130, 190)
+		k.Health = []warcraftlogs.HealthPoint{{Offset: sec(9), Target: "Boss", Percent: 89}}
+		damage(&k, 0, 130, 144, 300)
+		if i > 0 {
+			pressed(&k, brew, 126)
+		}
+		return k
+	}), coached()).Jobs[0]
+	for i, p := range job.Places {
+		if want := i == 2; p.TakesPotion() != want {
+			t.Errorf("the %s one takes the potion: %v, want %v", p.Label, p.TakesPotion(), want)
+		}
+	}
+	const why = "9 of 10 better players drink it here. They hit Boss with it, and do 3 times as much damage as during their other ones, the potion included."
+	if want := (Line{"Drink the potion with the 3rd one.", why}); !slices.Contains(job.Notes, want) {
+		t.Errorf("notes %q, want %q", job.Notes, want)
+	}
+	if want := (WithRow{"Damage potion", "With the 3rd one, 4 seconds before it", why}); row(t, job.With, "Damage potion") != want {
+		t.Errorf("row %q, want %q", row(t, job.With, "Damage potion"), want)
+	}
+}
+
+// Half of them with one use and half with another is no advice for either.
+func TestNoPlaceForThePotionWhenTheyDoNotAgree(t *testing.T) {
+	w := withOf(func(i int, k *warcraftlogs.Kill) {
+		if i < 5 {
+			pressed(k, brew, 8)
+		} else {
+			pressed(k, brew, 68)
+		}
+	})
+	if r := row(t, w, "Damage potion"); r.Theirs != "Better players don't agree" || strings.Contains(w.Do, "potion") {
+		t.Errorf("says %q and advises %q", r.Theirs, w.Do)
 	}
 }
 

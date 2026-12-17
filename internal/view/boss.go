@@ -61,6 +61,9 @@ type PlanChart struct {
 	// Ranges hold 8 in 10 better players, and Aims are what to aim for.
 	Ranges Lane
 	Aims   []Mark
+	// Potion says one of the aims has a potion, so that the picture explains
+	// the mark.
+	Potion bool
 }
 
 // WatchedLane is when the boss casts one ability.
@@ -76,6 +79,8 @@ type Mark struct {
 	// Vague marks a place better players don't agree on: the label stands in
 	// the middle of their range and there is nothing to aim for.
 	Vague bool
+	// Potion marks a use the potion goes with.
+	Potion bool
 }
 
 // BesideChart is the seconds around one press of the cooldown.
@@ -187,6 +192,9 @@ func planChart(job boss.Job, wowheadDifficulty int) *PlanChart {
 		case !p.Agreed():
 			m = Mark{Percent: a.percent(low + (high-low)/2), Label: "don't agree", Vague: true}
 			b.Class = "vague"
+		}
+		if p.TakesPotion() {
+			m.Potion, c.Potion = true, true
 		}
 		c.Ranges.Bars, c.Aims = append(c.Ranges.Bars, b), append(c.Aims, m)
 	}

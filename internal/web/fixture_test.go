@@ -249,7 +249,7 @@ func TestFixtureMakesThePlanForARecordedBoss(t *testing.T) {
 	front := opened(t, s, "/")
 	for target, want := range map[string][]string{
 		"/boss/3429/4/Mage/Fire": {"The Coiled Altar", "Counted from the start of each stage", "Intermission", "Zul'jan"},
-		"/boss/3492/4/Mage/Fire": {"Ula'tek", "Hold Stage Three's 1st one until there is something to hit.", "We don't know why better players hold", "The first one doesn't go by 90% health here."},
+		"/boss/3492/4/Mage/Fire": {"Ula'tek", "Drink the potion with Stage One's 3rd one.", "Hold Stage Three's 1st one until there is something to hit.", "We don't know why better players hold", "The first one doesn't go by 90% health here."},
 	} {
 		mustSay(t, front, `href="`+target+`"`)
 		page := planned(t, s, target)

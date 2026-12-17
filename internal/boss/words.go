@@ -190,8 +190,8 @@ func counted(j Job) string {
 	return fmt.Sprintf("%s Each time is the middle of %d players, and the range holds 8 in 10 of them.", from, j.Kills)
 }
 
-// notes are the reasons: for what is held, for the first one, and for one that
-// counts more than the rest. Holds with the same reason share a line.
+// notes are the reasons: for what is held, for the first one, for one that
+// counts more than the rest, and for where the potion goes. Holds with the same reason share a line.
 func notes(places []Place, facts knowledge.Coaching) []Line {
 	var out []Line
 	for i, p := range places {
@@ -210,9 +210,15 @@ func notes(places []Place, facts knowledge.Coaching) []Line {
 		if p.CountsMore() {
 			out = append(out, Line{
 				fmt.Sprintf("%s counts more than the others.", capital(p.name())),
-				fmt.Sprintf("Better players do %s times as much damage during it as during their other ones.", strings.TrimSuffix(fmt.Sprintf("%.1f", p.Worth), ".0")),
+				fmt.Sprintf("Better players do %s times as much damage during it as during their other ones.", times1(p.Worth)),
 			})
 		}
+	}
+	// The first potion only. Where a second one goes is beside the rest of what
+	// goes with the cooldown.
+	if i := slices.IndexFunc(places, Place.TakesPotion); i >= 0 {
+		p := places[i]
+		out = append(out, Line{fmt.Sprintf("Drink the potion with %s.", p.name()), whyPotion(p, facts.Potions)})
 	}
 	return out
 }
@@ -278,6 +284,9 @@ func seconds(d time.Duration) string {
 	n := int(d.Round(time.Second).Seconds())
 	return fmt.Sprintf("%d %s", n, plural(n, "second", "seconds"))
 }
+
+// times1 is a factor with one decimal, and none when it is whole.
+func times1(f float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0") }
 
 func percent(share float64) string { return fmt.Sprintf("%.0f%%", 100*share) }
 

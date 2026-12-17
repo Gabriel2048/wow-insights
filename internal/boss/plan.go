@@ -138,6 +138,13 @@ type Place struct {
 	// Worth is their damage here against their other uses: 2 is twice as much.
 	// Zero when it could not be compared.
 	Worth float64
+
+	// Potions is how many of them drink a damage potion with this use, and
+	// PotionAt when the middle one does, from the press.
+	Potions  int
+	PotionAt time.Duration
+	// potionEach is every one of them, for the picture.
+	potionEach []time.Duration
 }
 
 // Agreed reports whether better players press this one close enough together
@@ -149,6 +156,12 @@ func (p Place) Held() bool { return p.Agreed() && p.Wait >= heldFrom }
 
 // CountsMore reports whether they get far more out of this use than the others.
 func (p Place) CountsMore() bool { return p.Worth >= worthTwice }
+
+// TakesPotion reports whether the potion belongs with this use: as many of them
+// drink it here as must press somewhere for it to be a place at all.
+func (p Place) TakesPotion() bool {
+	return p.Potions > 0 && float64(p.Potions) >= placeShare*float64(p.Kills)
+}
 
 // BuildPlan works out the plan from better players' kills. A spec nobody has
 // written facts for has no plan, which the plan says.
@@ -211,7 +224,7 @@ func buildJob(start string, pulls []pull, cooldown time.Duration, facts knowledg
 	job.Rule = rule(job.Places)
 	job.Counted = counted(job)
 	job.Notes = notes(job.Places, facts)
-	job.With = goesWith(pulls, cooldown, facts)
+	job.With = goesWith(pulls, job.Places, cooldown, facts)
 	job.Fight = typicalFight(pulls, job.Places, job.FromStage)
 	for i, p := range job.Places {
 		job.Places[i].From = job.Fight.startOf(p.Spot)
@@ -299,6 +312,8 @@ func buildPlace(spot Spot, presses []press, fromStage bool, cooldown time.Durati
 	var steady time.Duration
 	p.Cue, steady = findCue(presses)
 	p.Worth = worth(presses, facts.Cooldown.Lasts)
+	p.potionEach = potionsBeside(presses, facts.Potions)
+	p.Potions, p.PotionAt = len(p.potionEach), median(p.potionEach)
 	if p.First {
 		waitForHealth(&p, presses, steady, facts.First.BelowHealth)
 		return p

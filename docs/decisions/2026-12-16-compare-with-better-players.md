@@ -50,6 +50,7 @@ with 62 places in their plans. Each is a constant with its reason beside it.
 | Nothing to hit | not casting for a third of the wait | |
 | Counts more | twice the damage of their other uses | Found the two moments a boss takes extra damage, and nothing else |
 | Something goes with it | at least half of theirs have it in time | A season ago Meteor took twice as long to come back, and on three bosses better players went without it in 51% to 76% of Combustions. This season it is 1% to 33%. The facts must not overrule what they do (#103) |
+| The potion belongs with a use | 6 in 10 drink it there | The same share that makes a place. On Ula'tek they save it for the one that hits the heart: 11 of 12 on heroic, all 12 on Mythic (#103) |
 | The first one leaves the health rule | another clock at least twice as tight, or the middle press more than 10 s from the health | Below |
 
 **The cooldown's length is measured,** because it changes between seasons: the shortest gap
