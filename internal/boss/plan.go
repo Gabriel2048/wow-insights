@@ -320,7 +320,7 @@ func buildPlace(spot Spot, presses []press, fromStage bool, cooldown time.Durati
 	}
 	p.Wait = waited(presses, fromStage, cooldown)
 	if p.Held() {
-		p.Why = whyHeld(presses, p.Wait, facts)
+		p.Why = whyHeld(presses, p.Target, p.Wait, facts)
 	}
 	if !p.Agreed() {
 		// Nothing may stand in for advice where there is none to give.

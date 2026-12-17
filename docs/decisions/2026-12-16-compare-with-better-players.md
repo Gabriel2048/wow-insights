@@ -48,6 +48,7 @@ with 62 places in their plans. Each is a constant with its reason beside it.
 | The cue | before 3 in 4 presses, within 20 s, cast at most 8 times | What a boss casts all the time tells nobody anything |
 | Adds are the reason | half the damage, and 15 points more than in the wait | The second part keeps out fights that always have adds |
 | Nothing to hit | not casting for a third of the wait | |
+| The target was away | 6 in 10 go 4 s without hitting it and are back on it as they press | They may keep casting, on adds. Tried last. 10 of 12 on heroic Ula'tek, which dives under; at most 5 of 12 on the other 15 holds (#103) |
 | Counts more | twice the damage of their other uses | Found the two moments a boss takes extra damage, and nothing else |
 | Something goes with it | at least half of theirs have it in time | A season ago Meteor took twice as long to come back, and on three bosses better players went without it in 51% to 76% of Combustions. This season it is 1% to 33%. The facts must not overrule what they do (#103) |
 | The potion belongs with a use | 6 in 10 drink it there | The same share that makes a place. On Ula'tek they save it for the one that hits the heart: 11 of 12 on heroic, all 12 on Mythic (#103) |

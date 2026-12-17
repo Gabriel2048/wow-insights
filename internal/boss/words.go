@@ -253,6 +253,11 @@ func whyLine(held []Place) Line {
 			fmt.Sprintf("Hold %s for %s.", which, why.Name),
 			"Better players hardly hit it while they wait, and switch to it when they press.",
 		}
+	case TargetAway:
+		return Line{
+			fmt.Sprintf("Hold %s until you can hit %s again.", which, why.Name),
+			fmt.Sprintf("%s of better players go %s or more without hitting it, and press when they are back on it.", percent(median(waiting)), seconds(awayFor)),
+		}
 	}
 	return Line{
 		fmt.Sprintf("We don't know why better players hold %s.", which),

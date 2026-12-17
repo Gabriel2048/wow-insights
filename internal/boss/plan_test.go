@@ -360,6 +360,8 @@ func TestWhyItIsHeld(t *testing.T) {
 			k.Stages = stages(map[string]float64{"Opening": 0, "Second": 60})
 		}, Unknown, "We don't know why"},
 		{"a target appears", func(k *warcraftlogs.Kill) { aim(k, 88, 102, "Big Add", false) }, NewTarget, "for Big Add"},
+		{"the boss dives under and its adds stay", func(k *warcraftlogs.Kill) { aim(k, 79, 87, "Add", false) }, TargetAway, "until you can hit Boss again"},
+		{"a glance at an add", func(k *warcraftlogs.Kill) { aim(k, 85, 86, "Add", false) }, Unknown, "We don't know why"},
 		{"nothing happens", func(k *warcraftlogs.Kill) {}, Unknown, "We don't know why"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
