@@ -558,6 +558,7 @@ func TestAKillWithMissingPartsStillCounts(t *testing.T) {
 // **Nothing here is written for one boss.** The next raid has to work the day
 // it opens, so a name from this one in the code means a rule that will not.
 func TestTheCodeNamesNoBoss(t *testing.T) {
+	t.Parallel()
 	raid := []string{
 		"Nek'zali", "Sentinels", "Vashnik", "Explorers", "Gebbo", "Epu", "Sszorak", "Twin Fangs", "Vexhul", "Ithraz",
 		"Coiled Altar", "Zul'jan", "Malacrass", "Ula'tek", "Nymrissa", "Kith'ix",

@@ -222,6 +222,7 @@ func TestASetAsideFindingStaysOnThePageWithItsReason(t *testing.T) {
 
 // A model that cannot be reached is a plainer page, never a failed one.
 func TestAnOutageIsAPlainerPageAndNotAFailure(t *testing.T) {
+	t.Parallel()
 	w := &wire{t: t, status: 529}
 	got, err := writerOver(w).Write(context.Background(), fixtureInput(t))
 	if !errors.Is(err, ErrModelBusy) {

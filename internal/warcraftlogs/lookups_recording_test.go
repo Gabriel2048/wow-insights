@@ -73,6 +73,7 @@ func recordedLookups(t *testing.T) (*Client, *countingWire) {
 // were hit, they had buffs and Bloodlust, their Ignite was on the boss, the
 // boss stood somewhere, and Fireball and Pyroblast did damage.
 func TestTheRecordedKillCanBeLookedInto(t *testing.T) {
+	t.Parallel()
 	c, _ := recordedLookups(t)
 	ref := recordedPullRef(t, c, 3429, 29)
 	ctx := context.Background()
@@ -167,6 +168,7 @@ func TestTheRecordedKillCanBeLookedInto(t *testing.T) {
 // and the wipe: a table from the wrong season, or entries the generator
 // skipped, would leave the coach with ids and no names.
 func TestTheTalentTableNamesEveryRecordedTalent(t *testing.T) {
+	t.Parallel()
 	c, _ := recordedLookups(t)
 	for _, pull := range []struct{ encounter, fight int }{{3429, 29}, {3492, 35}} {
 		b, err := c.Build(context.Background(), recordedPullRef(t, c, pull.encounter, pull.fight))
@@ -196,6 +198,7 @@ func total(spells []SpellDamage) float64 {
 // the roster's pseudonyms stand for real raiders, and a lookup names them by
 // class.
 func TestNoRecordedRaiderIsNamedByALookup(t *testing.T) {
+	t.Parallel()
 	c, _ := recordedLookups(t)
 	report, _ := recordedKill(t)
 	var roster []string
@@ -218,6 +221,7 @@ func TestNoRecordedRaiderIsNamedByALookup(t *testing.T) {
 // A second round of questions about the recorded wipe asks the recording
 // nothing: every stream was read once, whole, in the first.
 func TestASecondQuestionAboutTheRecordedWipeMakesNoRequest(t *testing.T) {
+	t.Parallel()
 	c, wire := recordedLookups(t)
 	cache := NewCache(c)
 	ref := recordedPullRef(t, cache, 3492, 35)

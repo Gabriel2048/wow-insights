@@ -1,0 +1,65 @@
+name: Set up Go with a current build cache
+description: >
+  Installs the Go that go.mod pins and restores this job's newest build and
+  module cache. The caller saves it again with actions/cache/save, under the
+  key this action outputs, on a push to main only.
+
+# Why not setup-go's own cache: it keys on go.mod and go.sum alone, and a
+# GitHub cache entry is never overwritten. The entry every run restored was
+# the one written when the dependencies last changed, so every package edited
+# since was recompiled on every run. Here the key ends in the commit, so each
+# push to main writes a new entry, and a run restores the newest one by prefix.
+#
+# Pull requests restore main's newest entry and save none. Saving there too
+# would let a pull request's later pushes start from its own last run, but
+# it adds 2 to 5 s to every job and about 350 MB of cache per run, and with
+# several pull requests open that can push main's entries out of the 10 GB
+# GitHub keeps per repository. A pull request is small next to main, so
+# recompiling what it changed costs about as much as saving would.
+# Entries GitHub evicts (10 GB per repository, or 7 days unused) only cost a
+# slower run; the Go cache itself trims files it has not used in 5 days.
+#
+# One entry per job, because each job builds something different: the test
+# job's race-instrumented packages are no use to the build job, and two jobs
+# writing one key would race.
+
+inputs:
+  job:
+    description: The job's name, which keeps its cache apart from the others'.
+    required: true
+
+outputs:
+  key:
+    description: The key to save this job's cache under.
+    value: ${{ steps.key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Go (the version and toolchain go.mod pins)
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        # Single source of truth for the version.
+        go-version-file: go.mod
+        cache: false
+
+    - name: Name this job's cache
+      id: key
+      shell: bash
+      run: |
+        prefix="go-${RUNNER_OS}-${{ inputs.job }}-${{ hashFiles('go.mod', 'go.sum') }}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the newest build cache for this job
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: ${{ steps.key.outputs.key }}
+        # Newest entry for the same dependencies first, then any for this job:
+        # after a dependency change, most packages still have not changed.
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}
+          go-${{ runner.os }}-${{ inputs.job }}-

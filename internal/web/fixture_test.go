@@ -58,6 +58,7 @@ func recordedServer(t *testing.T, replay *fixture.Replay) *Server {
 // recording lacks, the page still renders, so the assertions here are on the
 // things that would go missing.
 func TestFixtureRendersAFightPage(t *testing.T) {
+	t.Parallel()
 	replay := openRecording(t)
 	s := recordedServer(t, replay)
 	if len(replay.Fights()) == 0 {
@@ -116,6 +117,7 @@ func TestFixtureReportPageListsTheRecordedFights(t *testing.T) {
 // of that guard: every player in the recording carries a pseudonym, so a
 // hand-edited or foreign file cannot slip in.
 func TestFixtureRosterIsRedacted(t *testing.T) {
+	t.Parallel()
 	replay := openRecording(t)
 	if replay.Code() != fixture.FakeCode {
 		t.Errorf("recorded code = %q, want %q", replay.Code(), fixture.FakeCode)
@@ -162,6 +164,7 @@ func TestFixtureRosterIsRedacted(t *testing.T) {
 // change to the analysis moves only what it changed, and the message says
 // which.
 func TestGoldenRenderOfTheRecordedKill(t *testing.T) {
+	t.Parallel()
 	replay := openRecording(t)
 	rec := get(t, recordedServer(t, replay).wcl, "/report/"+replay.Code()+"/fight/29?player=5")
 	if rec.Code != http.StatusOK {
@@ -197,6 +200,7 @@ func TestGoldenRenderOfTheRecordedKill(t *testing.T) {
 // replay answers the query with no proc or cooldown filter, the page renders
 // the class-agnostic lanes, and it says why the rest is missing.
 func TestFixtureRendersAnUnauthoredSpecWithANotice(t *testing.T) {
+	t.Parallel()
 	replay := openRecording(t)
 	page := get(t, recordedServer(t, replay).wcl, "/report/"+replay.Code()+"/fight/29?player=11").Body.String()
 	for _, want := range []string{
@@ -219,6 +223,7 @@ func TestFixtureRendersAnUnauthoredSpecWithANotice(t *testing.T) {
 // recorded rankings page and pulls; the wipe, which is never ranked, has no
 // bracket to look in and says so, and is still compared with the top.
 func TestFixtureComparesThePlayerWithBothCohorts(t *testing.T) {
+	t.Parallel()
 	replay := openRecording(t)
 	s := recordedServer(t, replay)
 	for target, want := range map[string][]string{
@@ -245,6 +250,7 @@ func TestFixtureComparesThePlayerWithBothCohorts(t *testing.T) {
 // The plan over production code: both recorded bosses, from the front page's
 // link to a finished plan, read from better players' recorded kills.
 func TestFixtureMakesThePlanForARecordedBoss(t *testing.T) {
+	t.Parallel()
 	s := recordedServer(t, openRecording(t))
 	front := opened(t, s, "/")
 	for target, want := range map[string][]string{
