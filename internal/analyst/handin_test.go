@@ -146,3 +146,32 @@ func TestAPlanNeedsItsMoments(t *testing.T) {
 		t.Errorf("refused: %s", why)
 	}
 }
+
+// On Entombed Sentinels, Mythic, the pauses while both bosses take 99% less
+// damage cost about 1.9% by quiet, but only a third of that extra quiet time
+// falls where better players deal damage: the rest is where they deal little
+// too. Such a finding is a question for the player, never a misplay on its
+// own. Quiet time in Stage One, where better players kept casting, still
+// stands as one.
+func TestQuietWhereEverybodyDealsLittleIsAQuestion(t *testing.T) {
+	l := handInLook()
+	l.worths = append(l.worths, 1.92, 1.53)
+	l.quiets = []quieted{{worth: 1.92, dealing: 0.32}, {worth: 1.53, dealing: 0.94}}
+	stasis := Finding{
+		Title: "Keep casting through Vitriolic Stasis", Change: "Keep Fireball going through it.", When: "Each Stasis",
+		Why: "Better players keep casting.", HowOften: "In 20 of 22 pulls on four nights.", Pattern: slips,
+		Worth: 1.92, Measured: byQuiet, WorkedOut: "Priced by what better players deal at the same moments.", Sure: likely,
+	}
+	if why, ok := handIn(l, Answer{Headline: "x", Findings: []Finding{stasis}}); ok || !strings.Contains(why, "depend on their answer") {
+		t.Errorf("a misplay where everybody deals little was %v: %s; want it refused until it asks", ok, why)
+	}
+	stasis.DependsOnAnswer = true
+	if why, ok := handIn(l, Answer{Headline: "x", Findings: []Finding{stasis}, Question: "Is the stasis a job for you?"}); !ok {
+		t.Errorf("refused: %s (as a question it may stand)", why)
+	}
+	stageOne := stasis
+	stageOne.DependsOnAnswer, stageOne.Worth, stageOne.Title = false, 1.53, "Fewer gaps in Stage One"
+	if why, ok := handIn(l, Answer{Headline: "x", Findings: []Finding{stageOne}}); !ok {
+		t.Errorf("refused: %s (quiet time where better players deal damage is a misplay)", why)
+	}
+}

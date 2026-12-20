@@ -99,6 +99,8 @@ const (
 	callTimeout = 210 * time.Second
 	// streamTries is how often one request is tried when its stream breaks.
 	streamTries = 3
+	// fileLife is how long an uploaded file is kept, in seconds.
+	fileLife = 24 * 60 * 60
 	// requestTimeout bounds one request, which is long: a response can be
 	// 64,000 tokens of thinking and writing.
 	requestTimeout = 20 * time.Minute
@@ -246,8 +248,15 @@ type Look struct {
 
 	ws *workspace
 	// worths are every worth our functions gave in this look, for hand_in to
-	// hold the answer to.
+	// hold the answer to; quiets are what quiet said about each of its worths.
 	worths []float64
+	quiets []quieted
+}
+
+// quieted is one worth quiet gave, and how much of the extra quiet time
+// behind it falls where better players deal damage.
+type quieted struct {
+	worth, dealing float64
 }
 
 // NewLook prepares a look. Nothing is read or sent until Run.

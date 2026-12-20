@@ -424,6 +424,7 @@ type quietOut struct {
 	Extra    float64    `json:"extra_quiet_seconds_a_pull"`
 	Costing  float64    `json:"of_it_where_better_players_deal_damage"`
 	Unpriced float64    `json:"unpriced_seconds_a_pull"`
+	Dealing  *float64   `json:"share_where_better_players_deal_damage,omitempty"`
 	PerPull  *float64   `json:"costs_per_pull"`
 	Percent  *float64   `json:"percent_of_damage"`
 }
@@ -441,6 +442,13 @@ func (l *Look) quiet(_ context.Context, in quietIn) (any, error) {
 		out.Extra, out.Costing, out.Unpriced = sec(q.Extra), sec(q.Costing), sec(q.Unpriced)
 		out.PerPull, out.Percent = new(math.Round(q.PerPull)), new(round(q.Percent, 100))
 		l.worth(round(q.Percent, 100))
+		if q.Extra > 0 {
+			dealing := round(float64(q.Costing)/float64(q.Extra), 100)
+			out.Dealing = new(dealing)
+			l.mu.Lock()
+			l.quiets = append(l.quiets, quieted{worth: round(q.Percent, 100), dealing: dealing})
+			l.mu.Unlock()
+		}
 	}
 	return out, nil
 }

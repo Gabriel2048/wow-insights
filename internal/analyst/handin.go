@@ -194,6 +194,27 @@ func (l *Look) fromUs(v float64) bool {
 // fewestForAHabit is how few of the player's pulls can show a habit.
 const fewestForAHabit = 2
 
+// mostlyDealing is how much of the player's extra quiet time must fall where
+// better players deal damage for quiet's worth to stand as a misplay. Below
+// it, most of the time is where everybody deals little, which is what a
+// mechanic or a job looks like: on Entombed Sentinels the pauses while both
+// bosses take 99% less damage had 0.18 to 0.42, and every quiet finding that
+// held up on four bosses had 0.65 or more.
+const mostlyDealing = 0.5
+
+// quietWhereEverybodyIs reports whether a worth quiet gave is mostly quiet
+// time where better players deal little too.
+func (l *Look) quietWhereEverybodyIs(v float64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, q := range l.quiets {
+		if math.Abs(v-q.worth) <= 0.051 {
+			return q.dealing < mostlyDealing
+		}
+	}
+	return false
+}
+
 // handIn is the only way an answer reaches the player. It refuses one that is
 // incomplete, that talks about our files, that says a number is ours when no
 // function of ours gave it, or that calls a misreading without a reason, and
@@ -287,6 +308,8 @@ func (l *Look) checkFindings(in Answer, need func(string, ...[2]string), picture
 			bad = append(bad, fmt.Sprintf("%s says %s gave %g%%, but no function of ours gave that in this look. Use its number as it gave it, or call the worth your own estimate.", w, f.Measured, f.Worth))
 		case f.Measured == ownEstimate && f.Sure == shown:
 			bad = append(bad, w+" rests on your own estimate, so it is likely at best, not shown.")
+		case f.Measured == byQuiet && !f.DependsOnAnswer && l.quietWhereEverybodyIs(f.Worth):
+			bad = append(bad, w+" is time casting nothing mostly where better players deal little too, which is what a mechanic or a job looks like. Ask the player before you call it a misplay: make it depend on their answer, and say the cost is small rather than a mistake.")
 		}
 		if i > 0 && f.Worth > in.Findings[i-1].Worth {
 			bad = append(bad, w+" is worth more than the one before it; put the most costly first.")

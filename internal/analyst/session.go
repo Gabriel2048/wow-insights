@@ -78,7 +78,8 @@ func (l *Look) Run(ctx context.Context) (err error) {
 }
 
 // upload puts a file where the workspace can read it, once it has been
-// checked for names. It expires by itself after a day.
+// checked for names. It expires by itself after a day: a look needs it for
+// half an hour at most, and nothing of the player's should linger there.
 func (l *Look) upload(ctx context.Context, f file) (string, error) {
 	if l.ws.roster.holds(f.body) {
 		return "", fmt.Errorf("%w: in %s", ErrWouldLeak, f.name)
@@ -87,7 +88,7 @@ func (l *Look) upload(ctx context.Context, f file) (string, error) {
 	if strings.HasSuffix(f.name, ".md") {
 		kind = "text/markdown"
 	}
-	up, err := l.c.api.Beta.Files.Upload(ctx, anthropic.BetaFileUploadParams{File: anthropic.File(strings.NewReader(string(f.body)), f.name, kind)})
+	up, err := l.c.api.Beta.Files.Upload(ctx, anthropic.BetaFileUploadParams{File: anthropic.File(strings.NewReader(string(f.body)), f.name, kind), ExpiresInSeconds: anthropic.Int(fileLife)})
 	if err != nil {
 		return "", wireError(err)
 	}
