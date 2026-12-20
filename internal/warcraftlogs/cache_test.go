@@ -34,6 +34,8 @@ type fakeSource struct {
 
 	// Finding nights has a fake of its own, in nights_test.go.
 	nightSource
+	// And the lookups, in lookups_test.go.
+	lookupSource
 }
 
 func (f *fakeSource) Raids(context.Context) ([]Raid, error) {

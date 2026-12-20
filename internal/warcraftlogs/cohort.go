@@ -122,13 +122,13 @@ type CohortQuery struct {
 	// Subject is the player's own pull, so they are never in their own cohort.
 	// A player good enough to be on the page they are compared with would
 	// otherwise be compared with themselves.
-	Subject PullRef
+	Subject peerRef
 }
 
-// PullRef names one pull in one report, by the report's code and fight and
+// peerRef names one pull in one report, by the report's code and fight and
 // the character's name. It is how the subject is kept out of their own
 // cohort. It carries a name and is never shown.
-type PullRef struct {
+type peerRef struct {
 	Code  string
 	Fight int
 	Name  string
@@ -152,7 +152,7 @@ const (
 // unexported so that it cannot leave the package.
 type rankedPeer struct {
 	rank      int
-	ref       PullRef
+	ref       peerRef
 	itemLevel int
 	dps       float64
 	duration  time.Duration
@@ -358,7 +358,7 @@ func (c *Client) rankings(ctx context.Context, k rankingsKey) (rankedPage, error
 		}
 		rows = append(rows, rankedPeer{
 			rank:      (k.page-1)*100 + i + 1,
-			ref:       PullRef{Code: r.Report.Code, Fight: r.Report.FightID, Name: r.Name},
+			ref:       peerRef{Code: r.Report.Code, Fight: r.Report.FightID, Name: r.Name},
 			itemLevel: r.BracketData,
 			dps:       r.Amount,
 			duration:  time.Duration(r.Duration) * time.Millisecond,
@@ -432,7 +432,7 @@ func CohortQueries(code string, fight Fight, player PlayerStats, t *Timeline) (s
 	base := CohortQuery{
 		Class:   player.Class,
 		Spec:    player.Spec,
-		Subject: PullRef{Code: code, Fight: fight.ID, Name: player.Name},
+		Subject: peerRef{Code: code, Fight: fight.ID, Name: player.Name},
 	}
 	if t != nil {
 		base.Encounter = t.EncounterID

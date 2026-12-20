@@ -135,3 +135,34 @@ func TestEveryCommittedFixtureStillPasses(t *testing.T) {
 		}
 	}
 }
+
+// A lookup's stream is a known shape: its rows carry actor ids, and a name that
+// turns up in one, as in a combatant's auras, is redacted like anywhere else.
+// The recorder must accept it, or the recording this needs could not be made.
+func TestALookupsStreamIsRecorded(t *testing.T) {
+	r := redactorFor(t, roster).scopedTo("pullevents-29-CombatantInfo-Friendlies-1-1000")
+	body := []byte(`{"data":{"rateLimitData":{"limitPerHour":3600,"pointsSpentThisHour":5,"pointsResetIn":60},
+	  "reportData":{"report":{"events":{"data":[
+	  {"timestamp":1000,"type":"combatantinfo","sourceID":1,"gear":[{"id":7,"itemLevel":600}],"talentTree":[{"id":2,"rank":1}],
+	   "auras":[{"source":1,"ability":1459,"name":"Arcane Intellect from Realmage"}]}],"nextPageTimestamp":null}}}}}`)
+	out, err := r.apply(body)
+	if err != nil {
+		t.Fatalf("a lookup's stream was refused: %v", err)
+	}
+	if strings.Contains(string(out), "Realmage") {
+		t.Error("a name in a lookup's stream survived")
+	}
+	if !strings.Contains(string(out), `"talentTree"`) {
+		t.Error("the talents did not survive redaction")
+	}
+}
+
+// The same stream with an actor inlined is refused, as every other is.
+func TestALookupsStreamWithActorsInlineIsRefused(t *testing.T) {
+	r := redactorFor(t, roster)
+	body := []byte(`{"data":{"reportData":{"report":{"events":{"data":[
+	  {"timestamp":1,"type":"damage","source":{"id":9,"name":"Someoneelse","type":"Player"}}]}}}}}`)
+	if _, err := r.apply(body); err == nil {
+		t.Error("a lookup's stream with actors inlined was accepted")
+	}
+}

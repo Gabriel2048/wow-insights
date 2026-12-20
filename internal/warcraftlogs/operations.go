@@ -263,6 +263,20 @@ var (
   worldData { expansions { zones { id name frozen encounters { id name } difficulties { id } } } }
 }`}
 
+	// pullEventsOp is one stream of one pull's events, for the lookups. A
+	// stream is read whole, a page at a time, and cut up afterwards: asking
+	// again for every stretch used 2,700 points in an hour in the proof of
+	// concept. What varies is a variable, and an absent source, filter or
+	// resources flag leaves its argument out.
+	pullEventsOp = operation{"PullEvents", `query PullEvents($code: String!, $id: Int!, $kind: EventDataType!, $side: HostilityType!,
+                   $source: Int, $filter: String, $resources: Boolean, $start: Float!, $end: Float!) {
+  ` + budgetFragment + `
+  reportData { report(code: $code) {
+    events(dataType: $kind, hostilityType: $side, fightIDs: [$id], sourceID: $source,
+           filterExpression: $filter, includeResources: $resources, startTime: $start, endTime: $end, limit: 10000) { data nextPageTimestamp }
+  } }
+}`}
+
 	castPageOp = operation{"CastPage", `query CastPage($code: String!, $id: Int!, $source: Int!, $start: Float!, $end: Float!) {
   ` + budgetFragment + `
   reportData { report(code: $code) {
@@ -274,7 +288,7 @@ var (
 
 // operations lists every document, for the tests that hold them to the rules.
 var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timelineOp, castPageOp, rankingsOp, peerOp, killOp,
-	realmsOp, characterReportsOp, bossFightsOp, nightEventsOp, pullDamageOp, raidsOp}
+	realmsOp, characterReportsOp, bossFightsOp, nightEventsOp, pullDamageOp, raidsOp, pullEventsOp}
 
 // expensive names the operations the budget guard applies to: the ones that
 // cost real points. A report's fight list and its master data are cheap and
@@ -284,10 +298,12 @@ var operations = []operation{rateLimitOp, reportOp, masterDataOp, fightOp, timel
 // point, so it is guarded like the rest: a cohort is the thing to stop asking
 // for when the hour is nearly spent, not the page the player is looking at.
 // Finding a player's nights is the same: dozens of cheap questions in a row.
+// A lookup reads a whole stream of a pull, up to five points.
 func (op operation) expensive() bool {
 	switch op.name {
 	case fightOp.name, timelineOp.name, castPageOp.name, rankingsOp.name, peerOp.name, killOp.name,
-		realmsOp.name, characterReportsOp.name, bossFightsOp.name, nightEventsOp.name, pullDamageOp.name, raidsOp.name:
+		realmsOp.name, characterReportsOp.name, bossFightsOp.name, nightEventsOp.name, pullDamageOp.name, raidsOp.name,
+		pullEventsOp.name:
 		return true
 	}
 	return false

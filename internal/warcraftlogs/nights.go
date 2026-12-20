@@ -756,6 +756,7 @@ func buildNightPull(night *nightReport, damage dpsGraphResponse, master masterDa
 		}
 	}
 	pull := &NightPull{BossPull: *buildBossPull(report, at.fight, know), At: at}
+	pull.Ref = refOf(at.Code, at.FightID, at.ActorID, at.fight.StartTime, at.fight.EndTime)
 	for _, f := range night.Fights {
 		if f.ID == at.FightID {
 			pull.Stages = phasesOf(f.fightPhases, night.Phases, at.fight)

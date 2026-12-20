@@ -56,6 +56,9 @@ var knownFields = []string{
 	"data.reportData.report.health",
 	"data.reportData.report.region",
 	"data.reportData.report.archiveStatus",
+	// One stream of a pull's events, for the lookups. Its rows carry actor
+	// ids like every other stream, and eventStreams holds it to that.
+	"data.reportData.report.events",
 	// Finding a player's nights: a region's realms, and the reports a
 	// character is in. Both are cut down to this recording's own before they
 	// are written.
@@ -131,7 +134,7 @@ var notPeople = []string{"Boss", "NPC", "Pet"}
 // is the shape the whole issue is about: the old refusal could not see it,
 // because a recording with no master data produced no rules and therefore had
 // nothing that could survive.
-var eventStreams = []string{"casts", "lust", "procs", "cooldowns", "raidCDs", "bossCasts", "health", "deaths"}
+var eventStreams = []string{"casts", "lust", "procs", "cooldowns", "raidCDs", "bossCasts", "health", "deaths", "events"}
 
 // inlinedActors reports the event streams whose rows carry an actor object
 // rather than an id.

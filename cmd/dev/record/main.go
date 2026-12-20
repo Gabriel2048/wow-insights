@@ -47,9 +47,13 @@ func run(args []string, stderr io.Writer) error {
 	kills := fs.String("kills", "", "one of -players to also record better players' kills of this boss for, as a plan reads them")
 	killCount := fs.Int("kill-count", warcraftlogs.DefaultKills, "how many kills -kills records; each is about 5 points and 350 KB")
 	nights := fs.String("nights", "", "one of -players to also record this report's night on this boss for; a night of 20 pulls is about 45 points and 5 MB")
+	lookups := fs.Bool("lookups", false, "with -nights, also record every lookup into this fight's pull: what hit the player, auras, positions, damage by spell, the raid and the build; about 15 to 25 points")
 	out := fs.String("out", "testdata", "directory to write; one directory holds one report")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *lookups && *nights == "" {
+		return errors.New("record: -lookups looks into the pull -nights reads, so it needs -nights")
 	}
 	if *reportRef == "" || *fightID == 0 {
 		fs.Usage()
@@ -207,6 +211,18 @@ func run(args []string, stderr io.Writer) error {
 				return fmt.Errorf("the night's pulls: %w", err)
 			}
 			fmt.Fprintf(stderr, "recorded a night of %d pulls\n", len(pulls))
+			if !*lookups {
+				continue
+			}
+			for _, p := range pulls {
+				if p.At.FightID != *fightID {
+					continue
+				}
+				if err := lookInto(ctx, wcl, p.Ref); err != nil {
+					return fmt.Errorf("the lookups: %w", err)
+				}
+				fmt.Fprintf(stderr, "recorded every lookup into fight %d\n", *fightID)
+			}
 		}
 	}
 
@@ -224,6 +240,31 @@ func run(args []string, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stderr, "\nnow: go run ./cmd/dev/serve-recorded -dir %s\n", *out)
 	return nil
+}
+
+// lookInto asks every lookup about one pull, so that each stream it reads is
+// recorded. The raid's casts are read only when a spell is named, so one is.
+func lookInto(ctx context.Context, wcl *warcraftlogs.Client, ref warcraftlogs.PullRef) error {
+	var all warcraftlogs.Span
+	if _, err := wcl.HitsTaken(ctx, ref, all); err != nil {
+		return err
+	}
+	for _, kind := range []warcraftlogs.AuraKind{warcraftlogs.EnemyAuras, warcraftlogs.PlayerOnEnemies, warcraftlogs.EnemiesOnPlayer, warcraftlogs.PlayerBuffs} {
+		if _, err := wcl.Auras(ctx, ref, kind, all); err != nil {
+			return err
+		}
+	}
+	if _, err := wcl.Positions(ctx, ref, all, 0); err != nil {
+		return err
+	}
+	if _, err := wcl.DamageBySpell(ctx, ref, warcraftlogs.DamageQuery{}); err != nil {
+		return err
+	}
+	if _, err := wcl.Raid(ctx, ref, "Power Infusion"); err != nil {
+		return err
+	}
+	_, err := wcl.Build(ctx, ref)
+	return err
 }
 
 // resolve finds one player in the fight by actor id or, case-insensitively,

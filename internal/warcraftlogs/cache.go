@@ -89,6 +89,11 @@ const (
 	// maxNightPulls bounds players' own pulls, which are a little smaller
 	// than kills: wipes are shorter. Four nights of 25 pulls are a hundred.
 	maxNightPulls = 256
+	// maxLooks bounds each kind of lookup's pulls. A pull's damage with the
+	// target's health is the largest, a few thousand hits of under a hundred
+	// bytes each, so a full store is some tens of megabytes; a look asks about
+	// a few dozen pulls.
+	maxLooks = 64
 	// maxBossReports bounds the lists of one report's pulls of a boss. They
 	// are small, and one search can read several dozen.
 	maxBossReports = 1024
@@ -105,6 +110,7 @@ type source interface {
 	cohortSource
 	killSource
 	nightSource
+	lookupSource
 	Raids(ctx context.Context) ([]Raid, error)
 }
 
@@ -142,7 +148,7 @@ type Cache struct {
 	timelines *store[timelineKey, *Timeline]
 	// The two halves of a cohort, cached apart because they age apart.
 	rankings *store[rankingsKey, []rankedPeer]
-	peers    *store[PullRef, *Peer]
+	peers    *store[peerRef, *Peer]
 	// And the two halves of a plan's kills, for the same reason.
 	killRanks *store[rankingsKey, rankedPage]
 	kills     *store[killKey, killAnswer]
@@ -156,6 +162,9 @@ type Cache struct {
 	// reading is the pulls being read right now, so that two callers who
 	// want the same ones share a request. Nothing stays in it.
 	reading *store[nightBatch, []*NightPull]
+	// The lookups' view of a pull, each built from one stream read whole.
+	// What a stream said is not kept, only what this package made of it.
+	looks lookStores
 
 	mu   sync.Mutex
 	hits int
@@ -175,7 +184,7 @@ type rankingsKey struct {
 // killKey is one kill under one version of the spec's tables, which decide
 // what is read from it.
 type killKey struct {
-	pull      PullRef
+	pull      peerRef
 	knowledge string
 }
 
@@ -236,7 +245,7 @@ func NewCache(src source) *Cache {
 		rankings:  newStore[rankingsKey, []rankedPeer](maxEntries),
 		// A peer's pull is a few hundred casts, tens of kilobytes; two
 		// cohorts are fifteen of them, so this holds a handful of bosses.
-		peers:     newStore[PullRef, *Peer](maxPeers),
+		peers:     newStore[peerRef, *Peer](maxPeers),
 		killRanks: newStore[rankingsKey, rankedPage](maxEntries),
 		kills:     newStore[killKey, killAnswer](maxKills),
 		raids:     newStore[struct{}, []Raid](1),
@@ -247,6 +256,7 @@ func NewCache(src source) *Cache {
 		rosters:     newStore[string, []Actor](maxPeers),
 		nights:      newStore[nightKey, *NightPull](maxNightPulls),
 		reading:     newStore[nightBatch, []*NightPull](maxEntries),
+		looks:       newLookStores(),
 	}
 }
 
@@ -675,4 +685,107 @@ func (s *store[K, V]) evictLocked() {
 		s.order = s.order[1:]
 	}
 	s.order = slices.Clip(s.order)
+}
+
+// lookStores keeps the lookups' whole-pull views, one store for each kind.
+type lookStores struct {
+	names     *store[PullRef, *pullNames]
+	taken     *store[PullRef, []takenHit]
+	auras     *store[auraKey, []Aura]
+	spots     *store[PullRef, []Spot]
+	dealt     *store[PullRef, []dealtHit]
+	deaths    *store[PullRef, []Death]
+	raidCasts *store[PullRef, []RaidCast]
+	builds    *store[PullRef, *Build]
+}
+
+type auraKey struct {
+	ref  PullRef
+	kind AuraKind
+}
+
+func newLookStores() lookStores {
+	return lookStores{
+		names:     newStore[PullRef, *pullNames](maxLooks),
+		taken:     newStore[PullRef, []takenHit](maxLooks),
+		auras:     newStore[auraKey, []Aura](4 * maxLooks),
+		spots:     newStore[PullRef, []Spot](maxLooks),
+		dealt:     newStore[PullRef, []dealtHit](maxLooks),
+		deaths:    newStore[PullRef, []Death](maxLooks),
+		raidCasts: newStore[PullRef, []RaidCast](maxLooks),
+		builds:    newStore[PullRef, *Build](maxLooks),
+	}
+}
+
+// look keeps one whole-pull view for as long as a finished pull is kept: the
+// lookups are only ever about pulls that have ended, and those do not change.
+func look[K comparable, V any](ctx context.Context, c *Cache, s *store[K, V], key K, fetch func(context.Context) (V, error)) (V, error) {
+	v, hit, err := s.do(ctx, key, func(ctx context.Context) (V, time.Duration, error) {
+		v, err := fetch(ctx)
+		return v, nightTTL, err
+	})
+	c.note(hit)
+	return v, err
+}
+
+// HitsTaken is what hit the player, from the pull's damage taken read once.
+func (c *Cache) HitsTaken(ctx context.Context, r PullRef, s Span) ([]Hit, error) {
+	return hitsTaken(ctx, c, r, s)
+}
+
+// Auras is the auras of one kind, each kind read once.
+func (c *Cache) Auras(ctx context.Context, r PullRef, kind AuraKind, s Span, names ...string) ([]Aura, error) {
+	return auras(ctx, c, r, kind, s, names)
+}
+
+// Positions is where the player and the bosses stood, read once.
+func (c *Cache) Positions(ctx context.Context, r PullRef, s Span, every time.Duration) ([]Spot, error) {
+	return positions(ctx, c, r, s, every)
+}
+
+// DamageBySpell adds up the player's damage, read once.
+func (c *Cache) DamageBySpell(ctx context.Context, r PullRef, q DamageQuery) ([]SpellDamage, error) {
+	return damageBySpell(ctx, c, r, q)
+}
+
+// Raid is what the raid did, read once.
+func (c *Cache) Raid(ctx context.Context, r PullRef, spells ...string) (*RaidEvents, error) {
+	return raid(ctx, c, r, spells)
+}
+
+// Build is the player's gear and talents, read once.
+func (c *Cache) Build(ctx context.Context, r PullRef) (*Build, error) {
+	return readBuild(ctx, c, r)
+}
+
+func (c *Cache) pullNames(ctx context.Context, r PullRef) (*pullNames, error) {
+	return look(ctx, c, c.looks.names, r, func(ctx context.Context) (*pullNames, error) { return c.src.pullNames(ctx, r) })
+}
+
+func (c *Cache) taken(ctx context.Context, r PullRef, n *pullNames) ([]takenHit, error) {
+	return look(ctx, c, c.looks.taken, r, func(ctx context.Context) ([]takenHit, error) { return c.src.taken(ctx, r, n) })
+}
+
+func (c *Cache) auras(ctx context.Context, r PullRef, n *pullNames, kind AuraKind) ([]Aura, error) {
+	return look(ctx, c, c.looks.auras, auraKey{r, kind}, func(ctx context.Context) ([]Aura, error) { return c.src.auras(ctx, r, n, kind) })
+}
+
+func (c *Cache) spots(ctx context.Context, r PullRef, n *pullNames) ([]Spot, error) {
+	return look(ctx, c, c.looks.spots, r, func(ctx context.Context) ([]Spot, error) { return c.src.spots(ctx, r, n) })
+}
+
+func (c *Cache) dealt(ctx context.Context, r PullRef, n *pullNames) ([]dealtHit, error) {
+	return look(ctx, c, c.looks.dealt, r, func(ctx context.Context) ([]dealtHit, error) { return c.src.dealt(ctx, r, n) })
+}
+
+func (c *Cache) deaths(ctx context.Context, r PullRef, n *pullNames) ([]Death, error) {
+	return look(ctx, c, c.looks.deaths, r, func(ctx context.Context) ([]Death, error) { return c.src.deaths(ctx, r, n) })
+}
+
+func (c *Cache) raidCasts(ctx context.Context, r PullRef, n *pullNames) ([]RaidCast, error) {
+	return look(ctx, c, c.looks.raidCasts, r, func(ctx context.Context) ([]RaidCast, error) { return c.src.raidCasts(ctx, r, n) })
+}
+
+func (c *Cache) build(ctx context.Context, r PullRef) (*Build, error) {
+	return look(ctx, c, c.looks.builds, r, func(ctx context.Context) (*Build, error) { return c.src.build(ctx, r) })
 }

@@ -341,6 +341,12 @@ func TestKeyNamesEachOperationByItsVariables(t *testing.T) {
 		{"Fight", map[string]any{"code": "x", "id": 12.0}, "fight-12"},
 		{"Timeline", map[string]any{"code": "x", "id": 12.0, "source": 7.0, "start": 1000.0, "end": 301000.0, "procs": "ability.id in (1)"}, "timeline-12-7-1000"},
 		{"CastPage", map[string]any{"code": "x", "id": 12.0, "source": 7.0, "start": 123456.5, "end": 301000.0}, "castpage-12-7-123456.5"},
+		// A lookup's stream: the player's own by their id, the raid's as all,
+		// and never its filter, which can be the player's name.
+		{"PullEvents", map[string]any{"code": "x", "id": 29.0, "kind": "DamageTaken", "side": "Friendlies", "source": 5.0, "start": 1000.0, "end": 61000.0},
+			"pullevents-29-DamageTaken-Friendlies-5-1000"},
+		{"PullEvents", map[string]any{"code": "x", "id": 29.0, "kind": "Debuffs", "side": "Enemies", "filter": `source.name = "Testmage"`, "start": 1000.0, "end": 61000.0},
+			"pullevents-29-Debuffs-Enemies-all-1000"},
 	} {
 		got, err := key(tc.op, tc.vars)
 		if err != nil || got != tc.want {
