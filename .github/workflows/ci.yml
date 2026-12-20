@@ -169,7 +169,7 @@ jobs:
         # Pinned for the same reason as the linter. Run directly rather than via
         # the action: the toolchain is already installed above, and `go run
         # pkg@version` resolves outside this module, so it cannot touch go.mod.
-        run: echo "deliberate failure, reverted next commit"; exit 1
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
       - name: Save this job's build cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
