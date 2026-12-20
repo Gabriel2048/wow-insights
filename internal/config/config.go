@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -30,8 +32,18 @@ const (
 	// product minus the prose. Validate deliberately does not require it —
 	// a deployment that forgets it should run, not refuse to start.
 	AnthropicKeyVar = "ANTHROPIC_API_KEY"
+	// CoachDebugVar switches on the coach's debug mode when it is 1 or true:
+	// every look writes down what it sent, what Claude did and what came back,
+	// and says each step in the terminal. Off when unset.
+	CoachDebugVar = "COACH_DEBUG"
+	// DataDirVar is the folder the coach keeps its looks in. It never has to
+	// be set: the default is a folder of the user's, outside the repository,
+	// where a commit cannot pick a look up.
+	DataDirVar = "DATA_DIR"
 
 	defaultPort = "8080"
+	// defaultDataDir is under the user's configuration folder.
+	defaultDataDir = "wowinsight"
 )
 
 // Config is everything the binaries take from outside.
@@ -44,8 +56,14 @@ type Config struct {
 	// Project is the Google Cloud project, used only to spell trace ids the
 	// way Cloud Logging groups them. Optional; nothing fails without it.
 	Project string
-	// AnthropicKey words the findings. Optional; see AnthropicKeyVar.
+	// AnthropicKey words the findings, and is what the coach for a boss talks
+	// to Claude with. Optional; see AnthropicKeyVar.
 	AnthropicKey string
+	// CoachDebug is the coach's debug mode; see CoachDebugVar.
+	CoachDebug bool
+	// DataDir is where the coach keeps its looks; see DataDirVar. Empty only
+	// when the user has no configuration folder at all.
+	DataDir string
 }
 
 // Addr is the listen address for Port.
@@ -98,13 +116,26 @@ func Load(path string) (Config, error) {
 	get := func(name string) string {
 		return cmp.Or(strings.TrimSpace(os.Getenv(name)), file[name])
 	}
+	debug, _ := strconv.ParseBool(get(CoachDebugVar))
 	return Config{
 		Port:         cmp.Or(get(PortVar), defaultPort),
 		ClientID:     get(ClientIDVar),
 		ClientSecret: get(ClientSecretVar),
 		Project:      get(ProjectVar),
 		AnthropicKey: get(AnthropicKeyVar),
+		CoachDebug:   debug,
+		DataDir:      cmp.Or(get(DataDirVar), userDataDir()),
 	}, nil
+}
+
+// userDataDir is the default for DataDir: ~/.config/wowinsight on Linux, and
+// the platform's own configuration folder elsewhere. Empty when there is none.
+func userDataDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, defaultDataDir)
 }
 
 // parse reads KEY=VALUE lines. Blank lines and # comments are skipped, keys
