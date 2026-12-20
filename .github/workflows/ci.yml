@@ -183,6 +183,9 @@ jobs:
   # whatever happened above: without it, a failed job would leave this one
   # skipped, and a required check that was skipped does not block a merge.
   #
+  # A new job must be added to `needs`: a job missing from it can fail
+  # without blocking anything.
+  #
   # It only compares four words, so it runs on the 1-vCPU `ubuntu-slim`
   # runner, a container that starts faster than a full VM; it is also why the
   # check below needs nothing but bash.
