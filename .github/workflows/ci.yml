@@ -26,8 +26,9 @@ concurrency:
 # a workflow that skips reports no status at all, and the pull request becomes
 # permanently unmergeable.
 #
-# Each job saves its Go cache on a push to main and restores it everywhere;
-# .github/actions/setup-go says why that is not setup-go's own cache.
+# Each job saves its Go cache at the end of every successful run and restores
+# the newest at the start; .github/actions/setup-go says why that is not
+# setup-go's own cache.
 
 jobs:
   checks:
@@ -63,8 +64,7 @@ jobs:
       - name: go build (static binary, the artifact we deploy)
         run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/wowinsight .
 
-      - name: Save this job's build cache (main only)
-        if: github.event_name == 'push'
+      - name: Save this job's build cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -104,8 +104,7 @@ jobs:
           # ignoring a key that has been renamed.
           verify: true
 
-      - name: Save this job's build cache (main only)
-        if: github.event_name == 'push'
+      - name: Save this job's build cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -145,8 +144,7 @@ jobs:
         # adds the whole-module figure beneath it.
         run: go tool cover -func=cover.out | tail -1
 
-      - name: Save this job's build cache (main only)
-        if: github.event_name == 'push'
+      - name: Save this job's build cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -173,8 +171,7 @@ jobs:
         # pkg@version` resolves outside this module, so it cannot touch go.mod.
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-      - name: Save this job's build cache (main only)
-        if: github.event_name == 'push'
+      - name: Save this job's build cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
