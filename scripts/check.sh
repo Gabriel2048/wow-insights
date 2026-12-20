@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The same gate CI runs, so a red build is something you find here first.
 # Keep this and .github/workflows/ci.yml in step: if you add a check to one,
-# add it to the other.
+# add it to the other. CI runs these as parallel jobs; here they run in order.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,7 +32,8 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2 config ver
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2 run ./...
 
 step "go test (race detector on, randomised order)"
-go test -race -shuffle=on -covermode=atomic -coverprofile=cover.out ./...
+# No 1 s race-detector sleep as each test binary exits; see ci.yml.
+GORACE=atexit_sleep_ms=0 go test -race -shuffle=on -covermode=atomic -coverprofile=cover.out ./...
 go tool cover -func=cover.out | tail -1
 
 step "govulncheck (known CVEs on paths this code calls)"

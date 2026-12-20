@@ -12,31 +12,36 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The checks run as four jobs at once, and the run takes as long as the slowest
+# of them rather than the sum of all of them. The job named `ci`, last in this
+# file, is the "ci" context the branch ruleset requires: it waits for the
+# other four and passes only if every one of them did.
+#
+# This was one job until #133, because GitHub bills each job rounded up to the
+# minute, so a split bills several minutes for two minutes of work. That holds
+# for a private repository only: standard GitHub-hosted runners are free for a
+# public one, which this is. If it ever goes private, weigh the split again.
+#
+# There is no `paths-ignore` here on purpose: once `ci` is a required check,
+# a workflow that skips reports no status at all, and the pull request becomes
+# permanently unmergeable.
+#
+# Each job saves its Go cache on a push to main and restores it everywhere;
+# .github/actions/setup-go says why that is not setup-go's own cache.
+
 jobs:
-  # One job, deliberately. Its name is the "ci" context the branch ruleset
-  # requires, and GitHub bills per job rounded up to the minute — a matrix of
-  # six one-line jobs bills six minutes for two minutes of work.
-  #
-  # There is no `paths-ignore` here on purpose: once `ci` is a required check,
-  # a workflow that skips reports no status at all, and the pull request becomes
-  # permanently unmergeable.
-  ci:
+  checks:
     runs-on: ubuntu-latest
-    # The suite has real-time lifecycle tests; a hang should fail in minutes,
-    # not bill the six-hour default.
     timeout-minutes: 10
     steps:
       - name: Check out the commit under test
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install Go (the version and toolchain go.mod pins)
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - name: Set up Go with this job's build cache
+        id: go
+        uses: ./.github/actions/setup-go
         with:
-          # Single source of truth for the version. setup-go v6+ hashes go.mod
-          # for its cache key; v5 hashed go.sum and would fail outright on this
-          # repo, which has none.
-          go-version-file: go.mod
-          cache: true
+          job: checks
 
       - name: gofmt (every file is canonically formatted)
         run: |
@@ -54,6 +59,31 @@ jobs:
           if [ -n "$pending" ]; then
             echo "pending modernizations — run 'go fix ./...':"; echo "$pending"; exit 1
           fi
+
+      - name: go build (static binary, the artifact we deploy)
+        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/wowinsight .
+
+      - name: Save this job's build cache (main only)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go.outputs.key }}
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go with this job's build cache
+        id: go
+        uses: ./.github/actions/setup-go
+        with:
+          job: lint
 
       - name: golangci-lint (unchecked errors, dead code, staticcheck)
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
@@ -74,7 +104,37 @@ jobs:
           # ignoring a key that has been renamed.
           verify: true
 
+      - name: Save this job's build cache (main only)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go.outputs.key }}
+
+  test:
+    runs-on: ubuntu-latest
+    # The suite has real-time lifecycle tests; a hang should fail in minutes,
+    # not bill the six-hour default.
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go with this job's build cache
+        id: go
+        uses: ./.github/actions/setup-go
+        with:
+          job: test
+
       - name: go test (race detector on, randomised order)
+        # The race detector otherwise sleeps 1 s as every test binary exits, so
+        # that goroutines still running can report a race. Every package paid
+        # it, a one-line package included. Races inside the tests themselves
+        # are caught as before.
+        env:
+          GORACE: atexit_sleep_ms=0
         run: go test -race -shuffle=on -covermode=atomic -coverprofile=cover.out ./...
 
       - name: Coverage per package (reported, never a gate)
@@ -85,11 +145,58 @@ jobs:
         # adds the whole-module figure beneath it.
         run: go tool cover -func=cover.out | tail -1
 
+      - name: Save this job's build cache (main only)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go.outputs.key }}
+
+  vulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go with this job's build cache
+        id: go
+        uses: ./.github/actions/setup-go
+        with:
+          job: vulncheck
+
       - name: govulncheck (known CVEs on paths this code calls)
         # Pinned for the same reason as the linter. Run directly rather than via
         # the action: the toolchain is already installed above, and `go run
         # pkg@version` resolves outside this module, so it cannot touch go.mod.
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-      - name: go build (static binary, the artifact we deploy)
-        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /tmp/wowinsight .
+      - name: Save this job's build cache (main only)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go.outputs.key }}
+
+  # The required context. `always()` makes it run, and so report a status,
+  # whatever happened above: without it, a failed job would leave this one
+  # skipped, and a required check that was skipped does not block a merge.
+  ci:
+    needs: [checks, lint, test, vulncheck]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every check passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "not every check passed:"; echo "$failed"; exit 1
+          fi
+          echo "checks, lint, test and vulncheck all passed"
