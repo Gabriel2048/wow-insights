@@ -85,6 +85,15 @@ type Knowledge struct {
 	// Coaching is what a plan for a boss needs to know about the spec that
 	// its logs cannot say.
 	Coaching Coaching
+
+	// Talents name the entries of the spec's talent tree by the id a log
+	// gives them. They are generated from Raidbots' data file, never written
+	// by hand: `go generate ./internal/knowledge` at the start of every season.
+	//
+	// They are not in Version. A name changes no analysis — the analysis
+	// keeps the ids — so a season's regeneration must not throw away every
+	// kill read under the same facts.
+	Talents map[int]Talent
 }
 
 // BaseCast is how long one spell occupies the player before the next can

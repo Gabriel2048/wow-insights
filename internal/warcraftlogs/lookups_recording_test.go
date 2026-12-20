@@ -163,6 +163,27 @@ func TestTheRecordedKillCanBeLookedInto(t *testing.T) {
 	}
 }
 
+// The talent table names every talent the recorded Fire Mage took, in the kill
+// and the wipe: a table from the wrong season, or entries the generator
+// skipped, would leave the coach with ids and no names.
+func TestTheTalentTableNamesEveryRecordedTalent(t *testing.T) {
+	c, _ := recordedLookups(t)
+	for _, pull := range []struct{ encounter, fight int }{{3429, 29}, {3492, 35}} {
+		b, err := c.Build(context.Background(), recordedPullRef(t, c, pull.encounter, pull.fight))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b == nil || len(b.Talents) < 40 {
+			t.Fatalf("fight %d: build = %+v, want a whole talent tree", pull.fight, b)
+		}
+		for _, tl := range b.Talents {
+			if _, ok := fire.Talent(tl.ID); !ok {
+				t.Errorf("fight %d: talent %d has no name in the Fire Mage table", pull.fight, tl.ID)
+			}
+		}
+	}
+}
+
 func total(spells []SpellDamage) float64 {
 	sum := 0.0
 	for _, s := range spells {

@@ -122,6 +122,7 @@ var fireMage = Knowledge{
 				{1236616, "Light's Potential"},
 				{1236994, "Potion of Recklessness"},
 				{1236998, "Draught of Rampant Abandon"},
+				{1295132, "Liquid Luster"},
 			},
 			Why: "The potion should cover both the guaranteed crits above 90% health and the Combustion right after them.",
 		},
@@ -129,4 +130,6 @@ var fireMage = Knowledge{
 		ShowsTarget: []Ability{{11366, "Pyroblast"}, {133, "Fireball"}, {2948, "Scorch"}, {108853, "Fire Blast"}},
 		ShowsHealth: Ability{11366, "Pyroblast"},
 	},
+
+	Talents: fireMageTalents,
 }
