@@ -18,7 +18,7 @@ import (
 func peersOnAPage(n, subjectAt int) []rankedPeer {
 	rows := make([]rankedPeer, 0, n)
 	for i := 1; i <= n; i++ {
-		ref := PullRef{Code: fmt.Sprintf("PeerReport%03d", i), Fight: 7, Name: fmt.Sprintf("Peer%d", i)}
+		ref := peerRef{Code: fmt.Sprintf("PeerReport%03d", i), Fight: 7, Name: fmt.Sprintf("Peer%d", i)}
 		if i == subjectAt {
 			ref = subject()
 		}
@@ -27,7 +27,7 @@ func peersOnAPage(n, subjectAt int) []rankedPeer {
 	return rows
 }
 
-func subject() PullRef { return PullRef{Code: "ExampleReport123", Fight: 29, Name: "Testmage"} }
+func subject() peerRef { return peerRef{Code: "ExampleReport123", Fight: 29, Name: "Testmage"} }
 
 func bracketQuery() CohortQuery {
 	return CohortQuery{Encounter: 3429, Difficulty: 4, Class: "Mage", Spec: "Fire",
@@ -161,7 +161,7 @@ func TestAnItemLevelCohortNeedsABracket(t *testing.T) {
 // level, forty-first overall — and their pull is cached once, by who and
 // where. So the cached pull must not carry one page's rank into the other.
 func TestACachedPeerTakesTheRankOfThePageItWasFoundOn(t *testing.T) {
-	shared := PullRef{Code: "PeerReportShared", Fight: 7, Name: "Shared"}
+	shared := peerRef{Code: "PeerReportShared", Fight: 7, Name: "Shared"}
 	src := &fakeSource{rows: func(q CohortQuery) ([]rankedPeer, error) {
 		rank := 3
 		if q.Kind == TopPerformers {

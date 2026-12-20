@@ -41,11 +41,16 @@ import (
 //	NightEvents {code, ids, source, ...}         -> nightevents-<source>-<ids>-<where each stream starts>
 //	PullDamage {code, id, source, ...}           -> pulldamage-<id>-<source>
 //	Raids                                        -> raids
+//	PullEvents {code, id, kind, side, source, ...}
+//	                                             -> pullevents-<id>-<kind>-<side>-<source, or all>-<start>
 //
 // start is part of the cast keys because it is the pagination cursor. The
 // subject's report code is deliberately absent from every key — see Redact.
 // The filter variables are absent too: they are derived from the spec tables,
-// not from the request, and a change to them is not a different recording.
+// not from the request, and a change to them is not a different recording. A
+// lookup's stream is told apart by its kind, its side and whether it is the
+// player's own, which the client keeps unique; its filter can name the player,
+// and a key is no place for a name.
 //
 // **Peer and Kill are the exceptions, and they are keyed on identity on
 // purpose.** Each is another player's pull, found by their report code and a filter naming them —
@@ -92,6 +97,13 @@ func key(op string, vars map[string]any) (string, error) {
 		return k.String(), nil
 	case "PullDamage":
 		return name + "-" + number(vars["id"]) + "-" + number(vars["source"]), nil
+	case "PullEvents":
+		source := "all"
+		if s, own := vars["source"]; own {
+			source = number(s)
+		}
+		return name + "-" + number(vars["id"]) + "-" + fmt.Sprint(vars["kind"]) + "-" + fmt.Sprint(vars["side"]) + "-" +
+			source + "-" + number(vars["start"]), nil
 	case "":
 		return "", fmt.Errorf("fixture: the request names no operation")
 	}

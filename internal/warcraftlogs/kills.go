@@ -27,6 +27,9 @@ import (
 // BossPull is one player's pull of a boss with what comparing pulls needs.
 // It cannot name anyone, and must never gain a field that could.
 type BossPull struct {
+	// Ref is how the lookups find this pull again. It can be kept and handed
+	// back, and read by nothing outside this package.
+	Ref      PullRef
 	Duration time.Duration
 	Killed   bool
 	// LostAt is when a wipe was lost for the player: their death, a quarter of
@@ -279,6 +282,9 @@ func (c *Client) killPull(ctx context.Context, r rankedPeer, know knowledge.Know
 	fight := Fight{ID: r.ref.Fight, StartTime: pulled.StartTime, EndTime: pulled.EndTime}
 	pull := buildBossPull(report, fight, know)
 	pull.Killed = true
+	// The filter went by name; the report knows them by the id their casts
+	// carry, which oneCaster has just found to be one.
+	pull.Ref = refOf(r.ref.Code, r.ref.Fight, report.Casts.Data[0].SourceID, pulled.StartTime, pulled.EndTime)
 	return pull, nil
 }
 

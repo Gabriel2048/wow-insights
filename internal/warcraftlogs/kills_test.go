@@ -26,7 +26,7 @@ func killQuery() KillQuery {
 func rankedKills(prefix string, n int) []rankedPeer {
 	rows := make([]rankedPeer, 0, n)
 	for i := 1; i <= n; i++ {
-		rows = append(rows, rankedPeer{rank: i, ref: PullRef{Code: fmt.Sprintf("%sReport%d", prefix, i), Fight: 7, Name: fmt.Sprintf("%s%d", prefix, i)}})
+		rows = append(rows, rankedPeer{rank: i, ref: peerRef{Code: fmt.Sprintf("%sReport%d", prefix, i), Fight: 7, Name: fmt.Sprintf("%s%d", prefix, i)}})
 	}
 	return rows
 }
@@ -55,6 +55,10 @@ func TestNothingInAKillCanCarryAName(t *testing.T) {
 		"TargetDamage.Target": "an NPC, found in the report's NPC table",
 		"HealthPoint.Target":  "a boss, found in the report's NPC table",
 		"Pause.Reason":        "one of this package's own constants",
+		// The one that is not the game's (#118). It is unexported, so nothing
+		// outside this package can read it; JSON leaves it out, and String and
+		// GoString print "a pull" in its place.
+		"PullRef.code": "a report code the lookups go back to, readable only in this package",
 	}
 	seen := map[reflect.Type]bool{}
 	var walk func(ty reflect.Type, at string)
@@ -174,7 +178,7 @@ func TestAnyOtherFailureFailsTheKills(t *testing.T) {
 func TestTheRankingsBeforeAreAskedWhenTheNewestHaveFewKills(t *testing.T) {
 	pages := map[int]rankedPage{
 		0: {rows: rankedKills("New", 7), before: 1},
-		1: {rows: append([]rankedPeer{{rank: 1, ref: PullRef{Code: "Other", Fight: 2, Name: "new3"}}}, rankedKills("Old", 12)...)},
+		1: {rows: append([]rankedPeer{{rank: 1, ref: peerRef{Code: "Other", Fight: 2, Name: "new3"}}}, rankedKills("Old", 12)...)},
 	}
 	src := &fakeSource{ranked: func(p int) (rankedPage, error) { return pages[p], nil }}
 	set, err := readKills(context.Background(), src, killQuery(), fire)

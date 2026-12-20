@@ -202,6 +202,11 @@ an evening at a time, and counts a pull that two raiders logged once. `NightPull
 night's pulls into `BossPull`s, all of its events at once. Finished pulls are cached one by
 one, so when a report grows only its new pulls are read. No page uses either yet; that is #105.
 
+**Lookups** go into one pull further than a `BossPull` does: what hit the player, what was on whom,
+where everybody stood, what each spell did, what the raid did, gear and talents. Raiders are named by
+class there and nowhere by name. A pull is found again by a `PullRef`, which other packages can keep
+and hand back but not read.
+
 ## 3. What happens on a fight page request
 
 The one path that exercises everything. `Report` (the index page) is the same shape with
