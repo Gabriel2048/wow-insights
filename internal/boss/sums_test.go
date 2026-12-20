@@ -94,6 +94,7 @@ func TestAWipeCountsUntilItWasLost(t *testing.T) {
 // concept's model gave 4% and 10% for one fix; ours must not do the like, so
 // nothing is added up in the order of a map and the one shuffle is seeded.
 func TestTheSamePullsGiveTheSameNumbers(t *testing.T) {
+	t.Parallel()
 	mine := func() []Pull {
 		var out []Pull
 		for i := range 6 {
