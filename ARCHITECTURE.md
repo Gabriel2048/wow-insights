@@ -155,14 +155,16 @@ on one shared axis is what #3 needs. The analysis does not import the view, so "
 position, percentage or path in the domain" is a fact the compiler checks. Every lane on
 the page is one `Lane` of `Bar`s packed by one function and drawn by one template block.
 
-**The plan knows no boss by name.** `internal/boss` turns better players' kills into a plan:
-when to press the big cooldown, what to hit, what to watch for and why. Nothing in it is
-written for one boss or one season: timings, targets, cues and reasons come out of the
-kills, and what a spec needs to add — the first Combustion waits for 90% health — is a few
-facts in `internal/knowledge`, each with its reason. It does no I/O and draws nothing:
-`internal/view` positions the plan against a typical kill, which is part of the plan. The
-thresholds are argued in
-`docs/decisions/2026-12-16-compare-with-better-players.md`.
+**The measuring knows no boss by name.** `internal/boss` says what happened in a set of pulls: when
+the big cooldown was pressed and what that lines up with, how long it sat ready, what another plan
+would have given in the same pulls, whether a difference is real, and what time spent casting
+nothing costs beyond what better players lose. Those sums give no reason and write no sentence;
+that is Claude's part, and the same pulls always give the same numbers. Until #124 the package also
+still turns better players' kills into a plan with its sentences, the rules the coach replaces;
+their thresholds are argued in `docs/decisions/2026-12-16-compare-with-better-players.md`. It does
+no I/O and draws nothing, and nothing in it is written for one boss or one season: what a spec
+needs to add is a few facts in `internal/knowledge`. `internal/view` positions its times, for the
+chart of when better players press.
 
 **Spec knowledge is data the analysis is handed, not globals it reads.** `internal/knowledge`
 holds one `Knowledge` value per authored specialisation — which auras explain a cast, which
