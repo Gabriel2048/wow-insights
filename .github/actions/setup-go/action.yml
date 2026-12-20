@@ -2,17 +2,20 @@ name: Set up Go with a current build cache
 description: >
   Installs the Go that go.mod pins and restores this job's newest build and
   module cache. The caller saves it again with actions/cache/save, under the
-  key this action outputs, at the end of a successful run.
+  key this action outputs, on a push to main only.
 
 # Why not setup-go's own cache: it keys on go.mod and go.sum alone, and a
 # GitHub cache entry is never overwritten. The entry every run restored was
 # the one written when the dependencies last changed, so every package edited
 # since was recompiled on every run. Here the key ends in the commit, so each
-# run writes a new entry, and a run restores the newest one by prefix.
+# push to main writes a new entry, and a run restores the newest one by prefix.
 #
-# Pull request runs save too. GitHub lets a pull request read its own entries
-# and main's, never another pull request's, so the first push to a pull request
-# starts from main's cache and every later push from its own.
+# Pull requests restore main's newest entry and save none. Saving there too
+# would let a pull request's later pushes start from its own last run, but
+# it adds 2 to 5 s to every job and about 350 MB of cache per run, and with
+# several pull requests open that can push main's entries out of the 10 GB
+# GitHub keeps per repository. A pull request is small next to main, so
+# recompiling what it changed costs about as much as saving would.
 # Entries GitHub evicts (10 GB per repository, or 7 days unused) only cost a
 # slower run; the Go cache itself trims files it has not used in 5 days.
 #
