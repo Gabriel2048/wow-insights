@@ -460,6 +460,109 @@ func TestQuietCountsOnlyThePartAskedFor(t *testing.T) {
 	}
 }
 
+// phases are stages in this order, each until the next and the last until the
+// end of a hand-written pull.
+func phases(names []string, starts ...float64) []warcraftlogs.Phase {
+	var out []warcraftlogs.Phase
+	for i, at := range starts {
+		end := sec(pullLength)
+		if i+1 < len(starts) {
+			end = sec(starts[i+1])
+		}
+		out = append(out, warcraftlogs.Phase{Name: names[i], Start: sec(at), End: end})
+	}
+	return out
+}
+
+// A boss stops taking damage for a while each pull, the way the memory game of
+// a two-boss fight does. The player's raid reaches it at 2:30 and better
+// players' at 1:40, so by the clock alone their 2:40 to 3:10 is full damage.
+// Lined up from the start of the stage, the player's 30 quiet seconds in it
+// fall where better players deal nothing, and cost nothing. That holds in the
+// stage's first seconds too, where their damage graph still shows what they
+// dealt before it. Ten quiet seconds
+// in the next stage cost what better players deal there, in their own
+// average: 100 a second against an average of 88, at the player's 100.
+func TestQuietCostsWhatBetterPlayersDealThen(t *testing.T) {
+	names := []string{"Burn: one", "Lull: two", "Burn: one"}
+	var mine, theirs []Pull
+	for range 3 {
+		p := sumPull(1, 10)
+		p.Stages = phases(names, 0, 150, 200)
+		p.Pauses = []warcraftlogs.Pause{{Start: sec(150), End: sec(190)}, {Start: sec(250), End: sec(260)}}
+		mine = append(mine, p)
+		k := sumPull(0, 10)
+		k.Stages = phases(names, 0, 100, 150)
+		more(&k, 0, 108, 150, -100)
+		theirs = append(theirs, k)
+	}
+	lull := Quiet(mine, theirs, Part{Stage: "Lull"})
+	if !lull.Enough {
+		t.Fatalf("got %+v, want a number: every pull reaches the stage", lull)
+	}
+	if lull.Extra != sec(40) || lull.Costing != 0 || lull.PerPull != 0 {
+		t.Errorf("40s quiet where better players deal nothing cost %v of full damage, %.0f a pull: want 40s quiet costing nothing, the graph's first 8s of the stage included", lull.Costing, lull.PerPull)
+	}
+	burn := Quiet(mine, theirs, Part{Stage: "Burn"})
+	weight := 100 / (100 * 318 / 360.0)
+	if !burn.Enough || burn.Extra != sec(10) || !about(burn.PerPull, 10*weight*100, 1) {
+		t.Errorf("got %v quiet, %.0f a pull, want 10s costing %.0f: 100 a second where better players average 88", burn.Extra, burn.PerPull, 10*weight*100)
+	}
+	whole := Quiet(mine, theirs, Part{})
+	if !about(whole.PerPull, burn.PerPull, 1) {
+		t.Errorf("the whole pull cost %.0f, want %.0f: the quiet time in the lull costs nothing there too", whole.PerPull, burn.PerPull)
+	}
+}
+
+// With no stages, a boss cast lines pulls up. The player's raid sees the slam
+// at 1:40 and better players' at 1:00, after which they deal nothing for 20
+// seconds. The player's quiet 20 seconds after their slam cost nothing, though
+// better players deal full damage at 1:40 by the clock.
+func TestQuietLinesUpOnTheBossCastBefore(t *testing.T) {
+	var mine, theirs []Pull
+	for range 3 {
+		p := sumPull(1, 10)
+		p.BossCasts = []warcraftlogs.BossCast{bossCast("Slam", 100, 101)}
+		p.Pauses = []warcraftlogs.Pause{{Start: sec(100), End: sec(120)}}
+		mine = append(mine, p)
+		k := sumPull(0, 10)
+		k.BossCasts = []warcraftlogs.BossCast{bossCast("Slam", 60, 61)}
+		more(&k, 0, 60, 80, -100)
+		theirs = append(theirs, k)
+	}
+	q := Quiet(mine, theirs, Part{})
+	if !q.Enough || q.Extra != sec(20) || q.PerPull != 0 {
+		t.Errorf("got %v quiet costing %.0f a pull, want 20s costing nothing: lined up on the slam, not the clock", q.Extra, q.PerPull)
+	}
+}
+
+// The player's raid comes back to the lull a second time, which better
+// players' kills never do. Their quiet time there lines up with nothing, so
+// it is left unpriced, and with more than a quarter of the quiet time
+// unpriced there is no number at all.
+func TestQuietSaysWhenTooFewBetterPlayersReachAStretch(t *testing.T) {
+	var mine, theirs []Pull
+	for range 3 {
+		p := sumPull(1, 10)
+		p.Stages = phases([]string{"Burn: one", "Lull: two", "Burn: one", "Lull: two"}, 0, 150, 200, 300)
+		p.Pauses = []warcraftlogs.Pause{{Start: sec(160), End: sec(190)}, {Start: sec(305), End: sec(325)}}
+		mine = append(mine, p)
+		k := sumPull(0, 10)
+		k.Stages = phases([]string{"Burn: one", "Lull: two", "Burn: one"}, 0, 100, 150)
+		theirs = append(theirs, k)
+	}
+	if q := Quiet(mine, theirs, Part{Stage: "Lull"}); q.Enough || q.PerPull != 0 {
+		t.Errorf("got %+v, want no number: 20 of the 50 quiet seconds are where no better player's kill went", q)
+	}
+	for i := range mine {
+		mine[i].Pauses = []warcraftlogs.Pause{{Start: sec(160), End: sec(190)}, {Start: sec(305), End: sec(310)}}
+	}
+	q := Quiet(mine, theirs, Part{Stage: "Lull"})
+	if !q.Enough || q.Unpriced != sec(5) || q.Extra != sec(30) {
+		t.Errorf("got %+v, want a number with 5s unpriced and 30s priced: a tenth of the quiet time is too little to withhold it", q)
+	}
+}
+
 // The first press sat ready from the pull; each later one from when the
 // cooldown came back. The cooldown is measured when it is not given.
 func TestWaitsCountFromWhenItWasReady(t *testing.T) {
