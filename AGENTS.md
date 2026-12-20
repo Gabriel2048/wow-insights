@@ -461,10 +461,20 @@ By the end, the `## Technical design` comment says:
 
    **When the design changes `ARCHITECTURE.md`**, write the proposed version, so the
    owner can compare the two. It goes in its own comment on the feature,
-   `## Proposed ARCHITECTURE.md`, naming the commit it starts from: first a `diff` block
-   of what changes, then the whole proposed file inside a collapsed `<details>` block, so
-   its diagrams render. Edit it in place as the design moves. The child that changes the
-   map copies it into the repository.
+   `## Proposed ARCHITECTURE.md`, naming the commit it starts from. The owner reads it on
+   GitHub, so what they meet first must be readable there, in this order:
+
+   1. what changes, in a few plain bullets;
+   2. the whole proposed file as ordinary Markdown, so that its text and its diagrams
+      render. A `<details open>` block around it is fine; a collapsed one hides it;
+   3. last, the `diff` of what changes, inside a collapsed `<details>` block. A diff is
+      raw Markdown and nobody reads it first.
+
+   **Read the comment back as GitHub renders it before giving the owner its link**
+   (`gh api -H 'Accept: application/vnd.github.html+json' …/issues/comments/<id>`, or the
+   page itself): the diagrams are diagrams, and no long block of source stands above the
+   fold. Edit it in place as the design moves. The child that changes the map copies it
+   into the repository.
 4. **The test plan:** every case made runnable (below), and cases for what the design puts
    at risk — pages that go through the changed code, a spec nobody has authored, a pull
    with no findings, Warcraft Logs or the model being down.
