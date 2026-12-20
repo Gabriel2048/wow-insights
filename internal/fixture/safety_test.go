@@ -116,6 +116,7 @@ func TestARefusalNamesTheKindAndNeverTheValue(t *testing.T) {
 // THE REGRESSION GUARD. Everything already committed must still pass, or
 // this change has broken the one recording the whole offline path rests on.
 func TestEveryCommittedFixtureStillPasses(t *testing.T) {
+	t.Parallel()
 	names, err := filepath.Glob(filepath.Join("..", "..", "testdata", "*.json"))
 	if err != nil || len(names) == 0 {
 		t.Skip("no committed recording here")

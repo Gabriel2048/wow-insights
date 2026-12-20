@@ -218,6 +218,13 @@ would be silently changed by whichever test ran first. And a pin on formatting, 
 attribute order, a stylesheet token or a line of the script is not a behaviour pin; it goes
 red on an honest change and protects nothing.
 
+**A slow test runs in parallel.** A test that takes a tenth of a second or more under
+`-race` (the recording-backed ones, in practice) starts with `t.Parallel()`, unless it
+asserts on real time: a test that sleeps and then checks what happened can turn flaky
+when CPU-heavy tests run beside it. A package's slowest tests decide how long CI takes,
+which is why this matters. Find them with `go test -race -json` and each test's
+`Elapsed`. A test that calls `t.Setenv` or `t.Chdir` cannot be parallel; Go panics.
+
 ## Logging
 
 `log/slog`, never `log`. Inside a handler use `s.logger(r)`, which carries the request id;
