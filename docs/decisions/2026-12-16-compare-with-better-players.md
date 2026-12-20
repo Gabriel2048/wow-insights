@@ -1,6 +1,6 @@
 # What is a mistake is decided by comparing with better players
 
-- **Status:** accepted
+- **Status:** superseded in part by [2026-12-20-claude-is-the-raid-analyst.md](2026-12-20-claude-is-the-raid-analyst.md): comparing with better players stays; rules deciding what is a mistake go
 - **Issue:** [#102](https://github.com/Gabriel2048/wow-insights/issues/102), for
   [#100](https://github.com/Gabriel2048/wow-insights/issues/100)
 - **Date:** 2026-12-16

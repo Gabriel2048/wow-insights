@@ -132,3 +132,40 @@ func TestValidateNamesEveryMissingVariable(t *testing.T) {
 		t.Errorf("Validate() with both set returned %v", err)
 	}
 }
+
+// The coach's debug mode is off unless it is asked for, from .env or the
+// command line, and its looks go to a folder of the user's when DATA_DIR is not
+// set: never into the working directory, where a commit could pick one up.
+func TestCoachSettingsHaveSafeDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte(CoachDebugVar+"=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(CoachDebugVar, "")
+	t.Setenv(DataDirVar, "")
+	t.Setenv("XDG_CONFIG_HOME", "/somewhere/config")
+	t.Setenv("HOME", "/somewhere")
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CoachDebug {
+		t.Errorf("CoachDebug = false, want true (COACH_DEBUG=1 in .env switches it on)")
+	}
+	if !filepath.IsAbs(cfg.DataDir) || filepath.Base(cfg.DataDir) != "wowinsight" {
+		t.Errorf("DataDir = %q, want an absolute folder named wowinsight in the user's configuration folder", cfg.DataDir)
+	}
+
+	t.Setenv(CoachDebugVar, "0")
+	t.Setenv(DataDirVar, "/elsewhere")
+	if cfg, err = Load(path); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.CoachDebug {
+		t.Errorf("CoachDebug = true, want false (an export of 0 wins over the file)")
+	}
+	if cfg.DataDir != "/elsewhere" {
+		t.Errorf("DataDir = %q, want /elsewhere (DATA_DIR picks another folder)", cfg.DataDir)
+	}
+}

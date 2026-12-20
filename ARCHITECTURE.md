@@ -17,10 +17,11 @@ Who the system is for, and what it depends on outside the repository.
 flowchart LR
     user["A raider with a browser"]
     app["wowinsight<br/>one static Go binary<br/>no database; an in-memory cache<br/>that dies with the process"]
+    disk[/"a folder of the user's<br/>the coach's debug logs"/]
     oauth["Warcraft Logs OAuth<br/>/oauth/token"]
     api[("Warcraft Logs v2 GraphQL API<br/>/api/v2/client<br/>3,600 points per hour, shared by every user")]
     zam["wow.zamimg.com/js/tooltips.js<br/>unversioned, no SRI"]
-    claude["Anthropic Messages API<br/>/v1/messages, claude-opus-5<br/>optional: no key, no prose"]
+    claude["Anthropic Messages API<br/>/v1/messages<br/>optional: no key, no prose for a pull<br/>and no new look at a boss"]
     tips["nether.wowhead.com/tooltip<br/>what a spell, talent or item does"]
 
     user -->|"GET /?url=…<br/>GET /report/{code}/fight/{id}?player={actor}<br/>GET /report/{code}/fight/{id}/analysis?player={actor}<br/>POST the same, to start the analysis<br/>GET and POST /boss/{encounter}/{difficulty}/{class}/{spec}, the plan for a boss<br/>GET /healthz"| app
@@ -28,7 +29,9 @@ flowchart LR
     app -->|"one query per page section, every page view"| api
     user -.->|"loaded by every fight page and boss page"| zam
     app -->|"one request per analysis that found something,<br/>carrying a fact sheet with no player in it"| claude
-    app -.->|"the texts a look needs:<br/>internal/wowhead is built, nothing calls it before the coach for a boss"| tips
+    app -->|"a look at a boss: one long conversation,<br/>with the pulls as files and no name in them<br/>(cmd/dev/look until the page, #123)"| claude
+    app -->|"the texts a look needs"| tips
+    app -.->|"in debug mode, one folder for each look"| disk
     app -->|"GET /static/{hash}/…<br/>the stylesheet and the script, cached for a year"| user
 ```
 
@@ -46,8 +49,8 @@ flowchart LR
   join the plan the same day. A first open costs about 60 points, or 120, so a `GET` never
   starts it. What a `GET` may ask for is the list of raids, about five points once a day: the
   front page links to the plans by it.
-- **The Anthropic API is the only destination that is not Warcraft Logs, and the only one
-  this app sends its own content to.** It is asked one question — how should these findings
+- **The Anthropic API is the only destination this app sends its own content to,** and it is
+  asked two different things. Beside a pull it is asked one question — how should these findings
   read? — about an analysis that is already complete, and only when that analysis found
   something. It is optional in the strongest sense: with no `ANTHROPIC_API_KEY` the binary
   starts, says so once, and every finding appears in the analyser's own sentences. A refusal,
@@ -56,11 +59,18 @@ flowchart LR
   carries no character name, no server, no guild and no report code, and a fail-closed check
   against this fight's own roster runs on the bytes before they leave. The model may reword
   the findings, order them and set one aside with a reason — it cannot add one.
+- **On a boss it is the other way round: Claude is the analyst.** `internal/analyst` gives it the
+  pulls as files in a workspace of its own and functions of ours to call from its scripts, and
+  Claude decides what matters and writes it. What keeps that honest is different too. What a fix
+  is worth comes from our code, and an answer with a number our code didn't give is sent back; a
+  worth of its own is marked as its estimate, and a guess is called a guess. Names never leave
+  `internal/warcraftlogs`, and every file and request is searched for the roster of the player's
+  reports before it goes. Nothing runs until somebody asks: today `cmd/dev/look`, the page with #123.
 - **The tooltip service** is the one Wowhead offers to other sites, and the one our pages already
   load in the browser. `internal/wowhead` asks it for what a spell or an item does, keeps every
   text for the life of the process, and asks at most once every 400 ms. Wowhead's pages are never
-  opened: their robots.txt forbids that to AI agents, and the client follows no redirect. Nothing
-  calls it yet; the coach for a boss will, and goes on without a text the service cannot give.
+  opened: their robots.txt forbids that to AI agents, and the client follows no redirect. The coach
+  for a boss asks it for the texts a look needs, and goes on without a text the service cannot give.
 - The wire retries a 429, a 5xx or a network failure, a few attempts with doubling backoff
   and full jitter, never a 4xx or a GraphQL-level error; a 401 drops the cached token and
   goes once more, so a rotated secret is a non-event. Every request says who is calling.
@@ -71,7 +81,7 @@ flowchart LR
 
 ## 2. How the code is organised
 
-One package ships, three a developer runs, and nine they are built from. Solid
+One package ships, four a developer runs, and ten they are built from. Solid
 arrows are imports and are verified. Not every import is drawn: each binary also builds
 the client with `warcraftlogs.New`, and every one of them reads its configuration — those
 edges are declared in the diagram source and checked, but left off the picture, because
@@ -91,10 +101,12 @@ flowchart TB
         serve_recorded["serve-recorded<br/>recording → client → web"]
         record["record<br/>the fixture recorder"]
         measure_insight["measure-insight<br/>times the model against a real pull"]
+        look["look<br/>looks at a boss from the terminal,<br/>several times if asked"]
     end
     templates[/"internal/web/templates/ and static/<br/>embedded at compile time"/]
     web["internal/web<br/>HTTP layer, routes, templates<br/>middleware, the http.Server and its shutdown"]
     coach["internal/coach<br/>words the findings with a language model<br/>and refuses anything it cannot trace to one"]
+    analyst["internal/analyst<br/>the coach for a boss: talks to Claude, offers it functions,<br/>checks what it hands in"]
     boss["internal/boss<br/>the plan for a boss,<br/>from better players' kills"]
     view["internal/view<br/>the drawing model: positions, lanes, paths<br/>against an axis the page chooses"]
     config["internal/config<br/>PORT and credentials, from the environment or .env"]
@@ -106,6 +118,7 @@ flowchart TB
     claude_api[("Anthropic Messages API")]
     testdata[/"testdata/<br/>the committed recording"/]
     tooltips[("Wowhead's tooltip service")]
+    looks[/"debug logs on disk"/]
 
     main --> config
     main --> web
@@ -121,6 +134,11 @@ flowchart TB
     web --> warcraftlogs
     web --> view
     web -->|"BuildPlan"| boss
+    look --> analyst
+    analyst -->|"the sums behind every worth"| boss
+    analyst -->|"kills, nights, a pull's events"| warcraftlogs
+    analyst -->|"texts"| wowhead
+    analyst -->|"the spec's facts, for the instructions"| knowledge
     view --> boss
     view --> warcraftlogs
     boss --> warcraftlogs
@@ -131,6 +149,10 @@ flowchart TB
     %% Real, verified, and not drawn: the labels say it and the lines would
     %% only cross what matters.
     %% main --> coach
+    %% look --> wowhead
+    %% look --> warcraftlogs
+    %% look --> config
+    %% look --> fixture
     %% measure_insight --> knowledge
     %% main --> warcraftlogs
     %% measure_insight --> warcraftlogs
@@ -145,6 +167,8 @@ flowchart TB
     fixture -.->|"record writes"| testdata
     warcraftlogs -.->|"the real wire"| api
     coach -.->|"WithTransport"| claude_api
+    analyst -.->|"WithTransport"| claude_api
+    analyst -.->|"WithDebug: one folder each"| looks
     wowhead -.->|"WithTransport"| tooltips
 ```
 
@@ -166,6 +190,13 @@ no I/O and draws nothing, and nothing in it is written for one boss or one seaso
 needs to add is a few facts in `internal/knowledge`. `internal/view` positions its times, for the
 chart of when better players press.
 
+**The coach is told, not programmed.** Its instructions are Markdown files in `internal/analyst`,
+embedded at build time. `COACH_DEBUG=1` writes every look down as it happens: what was sent, what
+Claude thinks, each script and what it printed, each call of our functions and the answer, and what
+our checks refused. `cmd/dev/look` runs a look without the page, several times if asked, so that a
+change to the instructions can be judged against the cases on #100; `-recorded testdata` runs it
+over the recording, which costs no points.
+
 **Spec knowledge is data the analysis is handed, not globals it reads.** `internal/knowledge`
 holds one `Knowledge` value per authored specialisation — which auras explain a cast, which
 abilities are the player's own cooldowns, which spells are judged — and imports nothing
@@ -175,14 +206,15 @@ class-agnostic lanes (casts, pauses, phases, boss casts, lust, raid cooldowns) s
 the spec-shaped ones stay empty, the query asks for no procs or cooldowns, and the page
 says so. Adding a spec is one file and one row in the table.
 
-**The five seams**, which is where anything gets substituted:
+**The six seams**, which is where anything gets substituted:
 
 | Seam | Declared in | What hangs on it |
 | --- | --- | --- |
 | `logsClient` — the eight methods the handlers and their jobs call | `internal/web/server.go`, by the consumer | `fakeWCL` in tests; `warcraftlogs.Cache` in the shipped binary |
 | `writer` — the one method that words findings | `internal/web/server.go`, by the consumer | `*coach.Writer` when there is a key; nil otherwise, and nil is a working page |
+| `logs` — what a look needs from Warcraft Logs | `internal/analyst`, by the consumer | `warcraftlogs.Cache`; a `warcraftlogs.Client` over the recording in tests |
 | `http.RoundTripper` under the client, via `WithTransport` | `internal/warcraftlogs/client.go` | the recorder and the replay in `internal/fixture` |
-| `http.RoundTripper` under the model, via `WithTransport` | `internal/coach/coach.go` | the fake wire in the coach tests, so the gate needs no key and no network |
+| `http.RoundTripper` under the model, via `WithTransport` | `internal/coach/coach.go` and `internal/analyst` | the fake wire in their tests, so the gate needs no key and no network |
 | `http.RoundTripper` under the texts, via `WithTransport` | `internal/wowhead` | recorded texts in `internal/wowhead/testdata/` |
 
 The replay sits *under* the client rather than beside it on purpose: a fake client would
@@ -197,6 +229,9 @@ The model's seam is the same shape and is there for the same reason, but nothing
 recorded through it yet: the two committed recordings both produce zero findings, so a
 replayed model would have nothing to have worded. The coach tests drive a fake wire
 instead, which is why the whole gate passes with no `ANTHROPIC_API_KEY` and no network.
+`internal/analyst`'s tests drive a fake Claude the same way, which plays scripted answers as
+an event stream — calls of our functions, a refused hand-in, a cut-off, a refusal, a broken
+connection — over the real client reading the recording.
 `cmd/dev/measure-insight` is what a human with a key runs against a real pull to time it.
 
 **Inside `internal/warcraftlogs`**, one file per concern. `FightDetail` and `Timeline` are
@@ -306,6 +341,28 @@ sequenceDiagram
         B->>S: GET, Accept: application/json, answered from the registry
     end
     B->>S: GET: boss.html, the plan positioned by view.LayoutPlan
+```
+
+**A look at a boss** runs from `cmd/dev/look` until #123 puts it on the page, where it will be a
+job of the same kind. It may take half an hour, and at most 120 requests.
+
+```mermaid
+sequenceDiagram
+    participant D as cmd/dev/look
+    participant A as internal/analyst
+    participant C as warcraftlogs.Cache
+    participant M as Claude
+
+    D->>A: NewLook(ask), Run
+    A->>C: Kills; for the player's pulls Nights, NightPulls, and who was in their reports
+    A->>M: instructions, functions, the pulls as files, each searched for the roster first
+    loop until it hands in
+        M->>A: its script calls a function of ours
+        A->>C: only for events nobody has read yet
+        A->>M: the answer
+    end
+    M->>A: hand_in, checked, and sent back with the reason if something is wrong
+    A->>D: the answer, its pictures, what it cost
 ```
 
 **The analysis ends by asking the model to word what it found**, and only if it found

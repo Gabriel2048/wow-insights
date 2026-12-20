@@ -96,12 +96,16 @@ Never edit a recording by hand, and never commit one the recorder did not produc
 The fifth destination is the newest and the worst of them. The other four are in the
 repository, where a reviewer sees them and a grep finds them; a request body leaves the
 process, reaches a third party, and is beyond recall. Today there is exactly one such
-destination — the Anthropic API, from `internal/coach` — and the rules it is held to are
-the ones anything else would have to meet: the payload is assembled field by field into
-types declared beside the check, never by marshalling a `warcraftlogs` value, so a field
-added upstream cannot ride along unnoticed; and the bytes are searched for this very
-fight's roster before they go, with a refusal that sends nothing. **Never put a
-`warcraftlogs` or `view` struct straight onto a wire that leaves this process.**
+destination — the Anthropic API — reached from two places, `internal/coach` and
+`internal/analyst`, and the rules both are held to are the ones anything else would have
+to meet: the payload is assembled field by field into types declared beside the check,
+never by marshalling a `warcraftlogs` value, so a field added upstream cannot ride along
+unnoticed; and the bytes are searched for the roster before they go — this very fight's
+in `internal/coach`, the player's own reports' in `internal/analyst`, every file and every
+request of a look — with a refusal that sends nothing. **Never put a `warcraftlogs` or
+`view` struct straight onto a wire that leaves this process.** `internal/analyst` does not
+search for servers: a realm can share its name with a potion, and a look would stop for
+every player on it.
 
 **Adding a dependency is a decision, not a step.** The module has exactly one direct
 `require` — `github.com/anthropics/anthropic-sdk-go/v2`, agreed on #61 for the model that
@@ -234,9 +238,12 @@ writes JSON spelt for Cloud Logging; the dev binaries write text.
 
 ## Spending money
 
-`internal/coach` is the only thing here that costs money to run, one Anthropic request
-per analysis that found something. Three properties keep that honest and none of them is
-optional:
+Two things here cost money to run. `internal/coach` makes one Anthropic request per
+analysis that found something. `internal/analyst`, the coach for a boss, holds a whole
+conversation: about two dollars a look, at most 120 requests and 30 minutes, and only when
+somebody asks for one — `cmd/dev/look` today, a button on the page with #123. The owner
+agreed to no spending limit for it while they are its one user (#100). For the coach
+beside a pull, three properties keep that honest and none of them is optional:
 
 - **A pull with no findings never reaches the model.** Both committed recordings are such
   pulls, so this is the common case rather than an edge one.
@@ -249,11 +256,23 @@ optional:
   page that otherwise worked. `classify` has a row per sentinel for exactly this: without
   one they fall through to the bottom row, which blames Warcraft Logs.
 
-And the rule the whole package exists for: **the model may reword a finding, order it,
+And the rule `internal/coach` exists for: **the model may reword a finding, order it,
 and set it aside with a reason. It may never add one.** Anything that widens what it is
 allowed to say — a tool that returns facts, a free-text summary, an allow-set drawn from
 anywhere but the evidence shown to the player — takes that guarantee with it. See the
 package doc comment before changing any of it.
+
+**`internal/analyst` is the other way round, and on purpose:** there Claude is the analyst
+and decides what to say (`docs/decisions/2026-12-20-claude-is-the-raid-analyst.md`). What
+holds it instead: **every worth comes from our code or is marked as the coach's own
+estimate, and a guess about what a player misreads is called a guess.** `hand_in` refuses
+an answer with a number it says is ours that no function of ours gave in that look, and
+says why. Our functions measure and never judge. The same three properties hold where
+they apply: no test needs a key — the tests drive a fake Claude over the recording —
+nothing is spent without one, and every failure is a sentinel the page can say a sentence
+for. Its instructions are Markdown in `internal/analyst/prompts/`: a change to them, or to
+a function's description, is run against the cases on #100 with `cmd/dev/look` before its
+pull request, with `COACH_DEBUG=1` to read what it did.
 
 ## The one third-party thing that actually executes
 
@@ -328,7 +347,10 @@ These are the shapes today's code has. New work should not deepen them.
   template; `lustAbilityIDs` and `raidCooldownAuras` stay in the analysis because they
   are class-agnostic. Adding a spec must not touch `timeline.go`.
 - **No persistence.** Nothing is stored between requests, so every page view re-queries
-  Warcraft Logs against one hourly points budget shared by all users. The cache is a
+  Warcraft Logs against one hourly points budget shared by all users. The one exception
+  is the coach for a boss: in debug mode it writes each look down under `DATA_DIR`
+  (`~/.config/wowinsight` by default, never the repository), and #122 keeps its looks
+  there. A response of Warcraft Logs is never among what it keeps. The cache is a
   roadmap item (#2 and #4 both describe it), keyed on `Subject` plus a version of the
   knowledge tables; do not invent an ad-hoc one.
 - **A `Timeline` is one pull's.** `view.Options` can draw two on one axis, which is what
