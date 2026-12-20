@@ -32,8 +32,9 @@ This is the flow issue #5 asked for, and `main` now enforces the parts it can.
 ```
 S=.claude/skills/work-items/scripts
 
+$S/wi.sh start 12                      # first, before reading: board -> In Progress, assigned to you
 $S/wi.sh show 12                       # read the body before acting on it
-$S/wi.sh branch 12                     # linked branch 12-<slug>, checked out, board -> In Progress
+$S/wi.sh branch 12                     # linked branch 12-<slug>, checked out
 # ...make the change...
 ./scripts/check.sh                     # the full gate; CI runs the same list
 git add -A && git commit
@@ -122,13 +123,22 @@ and secret. `.gitignore` covers it, but check the staged set rather than trustin
 git diff --cached --name-only | grep -qx .env && echo "STOP: .env is staged"
 ```
 
+## Starting work
+
+**`wi.sh start <n>` is the first command on an issue,** before its body or its plan is
+read. It moves the item to **In Progress** and assigns it to the user `gh` is logged in
+as, which is whoever drives the agent. Work begins when the reading does, and for a
+feature's child that reading can take longer than the code: on 2026-12-20 #120 sat in
+Todo for twenty minutes while its session read the plan, because the board only moved at
+`wi.sh branch`. `branch` still does both, for a session that skipped `start`, and running
+either twice is harmless. It refuses a parent and a closed issue, as `branch` does.
+
 ## Branch naming
 
 `{issue-number}-{slug}`, always created with `gh issue develop --name` — which is what
 creates GitHub's linked-branch relation. `git checkout -b` gives the same name with no
 link, and the board's `Linked pull requests` field stays empty. `wi.sh branch` does this
-correctly and also moves the item to **In Progress**, because starting a branch is the
-moment work begins and a second command is a second thing to forget. Use it. See
+correctly. Use it. See
 `docs/decisions/2026-09-10-work-item-and-branch-conventions.md`.
 
 `wi.sh branch` also refuses what the rule above forbids — a parent, a closed issue, an

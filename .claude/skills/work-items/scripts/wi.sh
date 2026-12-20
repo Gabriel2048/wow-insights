@@ -199,6 +199,34 @@ cmd_status() {
   fi
 }
 
+# Claim an issue the moment work on it begins, which is before its plan is read
+# and long before its branch exists: move it to In Progress and assign it to
+# whoever gh is logged in as, the person driving the agent. Without this an
+# issue sat in Todo for the whole reading phase of a session. Safe to run again.
+cmd_start() {
+  [ $# -ge 1 ] || die "usage: wi.sh start <issue-number>"
+  local num facts
+  num="${1#\#}"
+  case "$num" in ''|*[!0-9]*) die "start needs an issue number, got: $1" ;; esac
+  facts="$(issue_facts "$num")" || die "no issue #$num in $REPO"
+  if [ "$(jq -r '.children_total' <<<"$facts")" != "0" ]; then
+    die "#$num is a parent; work starts on one of its children: wi.sh children $num"
+  fi
+  if [ "$(jq -r '.state' <<<"$facts")" = "CLOSED" ]; then
+    die "#$num is closed. A follow-up is a new issue whose title names this one"
+  fi
+  cmd_status "$num" "In Progress"
+  claim "$num"
+}
+
+# claim assigns an issue to the logged-in gh user. Non-fatal: the board move is
+# what matters most, and a missing assignee must not stop the work.
+claim() {
+  gh issue edit "$1" --repo "$REPO" --add-assignee @me >/dev/null \
+    && echo "assigned #$1 to $(gh api user --jq .login)" \
+    || echo "warning: #$1 could not be assigned" >&2
+}
+
 # Create the linked feature branch for an issue, named {issue-number}-{slug}.
 # `gh issue develop` is what establishes GitHub's linked-branch relation; a plain
 # `git checkout -b` produces the same name with no link, which is how the board's
@@ -239,6 +267,7 @@ cmd_branch() {
   # than asking a human to remember a second command. Non-fatal: a failed status
   # update must not leave the caller wondering whether the branch was created.
   cmd_status "$num" "In Progress" || echo "warning: branch created, but the board was not moved" >&2
+  claim "$num"
 }
 
 cmd_comment() {
@@ -258,6 +287,7 @@ case "${1:-}" in
   show)    preflight; shift; cmd_show "$@" ;;
   status)  preflight; shift; cmd_status "$@" ;;
   comment) preflight; shift; cmd_comment "$@" ;;
+  start)   preflight; shift; cmd_start "$@" ;;
   branch)  preflight; shift; cmd_branch "$@" ;;
   children) preflight; shift; cmd_children "$@" ;;
   fields)  preflight; cmd_fields ;;
@@ -268,7 +298,9 @@ usage: wi.sh <command>
   show <ref>           full detail + body for one item
   status <ref> <name>  set the Status single-select field
   comment <ref> <body> comment on the item's backing issue
-  branch <issue-number>  create the linked feature branch, named {number}-{slug}
+  start <issue-number>   begin work: Status In Progress, assigned to you
+  branch <issue-number>  create the linked feature branch, named {number}-{slug};
+                         also In Progress and assigned, in case start was skipped
   children <issue-number>  list an issue's sub-issues and their state
   fields               list project fields and their options
   raw                  raw item JSON

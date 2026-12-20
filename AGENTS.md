@@ -333,6 +333,7 @@ The board is GitHub Project #4. The lifecycle and helper live in
 `.claude/skills/work-items/SKILL.md`. The short version:
 
 ```
+.claude/skills/work-items/scripts/wi.sh start 12    # first thing: In Progress, assigned to you
 .claude/skills/work-items/scripts/wi.sh branch 12   # linked branch named 12-<slug>
 ./scripts/check.sh                                  # before every push
 gh pr create                                        # body carries "Closes #12" — then stop
@@ -578,6 +579,9 @@ Planning and building happen in separate Claude Code sessions, started from the 
   ```
 
   Children that do not depend on each other can run at once, each in its own terminal.
+- **A child session's first command is `wi.sh start <child>`,** before it reads anything:
+  the board shows the child In Progress and assigned to whoever drives the session for as
+  long as the work lasts, the reading included.
 - **Before branching, a child session reads the whole plan:** its own issue, whose body
   holds the child's `## Product`, `## Technical design` and `## Test cases`; then the
   feature's body and every comment on it — `## Product`, `## Technical design`,

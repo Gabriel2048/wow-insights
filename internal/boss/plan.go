@@ -1,6 +1,14 @@
-// Package boss works out how a boss is played from better players' kills of it:
-// when they press the big cooldown, what they hit, what they watch for and why
-// (#100). It does no I/O and draws nothing.
+// Package boss measures pulls of a boss (#100). It does no I/O and draws
+// nothing.
+//
+// The sums of measure.go and the files beside it compare a player's pulls with
+// better players': side by side, how long a cooldown sat ready, what a press
+// lines up with, what another plan would have given, what quiet time costs,
+// and whether a difference is real. They give numbers and no sentences.
+//
+// The plan of this file works out how a boss is played from better players'
+// kills of it: when they press the big cooldown, what they hit, what they watch
+// for and why. Its reasons and sentences go with #124.
 //
 // **It knows no boss.** Every name in a plan came out of the kills it was made
 // from, and what a log cannot say about a spec comes from knowledge.Coaching.
