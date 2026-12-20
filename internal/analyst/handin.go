@@ -324,6 +324,9 @@ func (a *Answer) Markdown() string {
 	}
 	for i, m := range a.Moments {
 		fmt.Fprintf(&b, "\n%d. **%s** — %s\n   - Watch for: %s\n   - Why: %s (%s)\n   - Seen in: %s\n", i+1, m.When, m.Do, m.WatchFor, m.Why, m.WhyIs, m.SeenIn)
+		if m.Picture != "" {
+			fmt.Fprintf(&b, "   - Picture: %s\n", m.Picture)
+		}
 	}
 	if len(a.Together) > 0 {
 		b.WriteString("\n**With it**\n")
