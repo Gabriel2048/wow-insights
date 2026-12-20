@@ -182,18 +182,24 @@ jobs:
   # The required context. `always()` makes it run, and so report a status,
   # whatever happened above: without it, a failed job would leave this one
   # skipped, and a required check that was skipped does not block a merge.
+  #
+  # It only compares four words, so it runs on the 1-vCPU `ubuntu-slim`
+  # runner, a container that starts faster than a full VM; it is also why the
+  # check below needs nothing but bash.
   ci:
     needs: [checks, lint, test, vulncheck]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
       - name: Every check passed
         env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$NEEDS")
-          if [ -n "$failed" ]; then
-            echo "not every check passed:"; echo "$failed"; exit 1
-          fi
-          echo "checks, lint, test and vulncheck all passed"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "not every check passed:"; echo "$NEEDS"; exit 1
+            fi
+          done
+          echo "checks, lint, test and vulncheck all passed: $RESULTS"
