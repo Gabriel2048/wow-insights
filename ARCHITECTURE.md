@@ -21,12 +21,14 @@ flowchart LR
     api[("Warcraft Logs v2 GraphQL API<br/>/api/v2/client<br/>3,600 points per hour, shared by every user")]
     zam["wow.zamimg.com/js/tooltips.js<br/>unversioned, no SRI"]
     claude["Anthropic Messages API<br/>/v1/messages, claude-opus-5<br/>optional: no key, no prose"]
+    tips["nether.wowhead.com/tooltip<br/>what a spell, talent or item does"]
 
     user -->|"GET /?url=…<br/>GET /report/{code}/fight/{id}?player={actor}<br/>GET /report/{code}/fight/{id}/analysis?player={actor}<br/>POST the same, to start the analysis<br/>GET and POST /boss/{encounter}/{difficulty}/{class}/{spec}, the plan for a boss<br/>GET /healthz"| app
     app -->|"client-credentials token, cached until expiry,<br/>one fetch shared by concurrent callers"| oauth
     app -->|"one query per page section, every page view"| api
     user -.->|"loaded by every fight page and boss page"| zam
     app -->|"one request per analysis that found something,<br/>carrying a fact sheet with no player in it"| claude
+    app -.->|"the texts a look needs:<br/>internal/wowhead is built, nothing calls it before the coach for a boss"| tips
     app -->|"GET /static/{hash}/…<br/>the stylesheet and the script, cached for a year"| user
 ```
 
@@ -54,6 +56,11 @@ flowchart LR
   carries no character name, no server, no guild and no report code, and a fail-closed check
   against this fight's own roster runs on the bytes before they leave. The model may reword
   the findings, order them and set one aside with a reason — it cannot add one.
+- **The tooltip service** is the one Wowhead offers to other sites, and the one our pages already
+  load in the browser. `internal/wowhead` asks it for what a spell or an item does, keeps every
+  text for the life of the process, and asks at most once every 400 ms. Wowhead's pages are never
+  opened: their robots.txt forbids that to AI agents, and the client follows no redirect. Nothing
+  calls it yet; the coach for a boss will, and goes on without a text the service cannot give.
 - The wire retries a 429, a 5xx or a network failure, a few attempts with doubling backoff
   and full jitter, never a 4xx or a GraphQL-level error; a 401 drops the cached token and
   goes once more, so a rotated secret is a non-event. Every request says who is calling.
@@ -64,7 +71,7 @@ flowchart LR
 
 ## 2. How the code is organised
 
-One package ships, three a developer runs, and eight they are built from. Solid
+One package ships, three a developer runs, and nine they are built from. Solid
 arrows are imports and are verified. Not every import is drawn: each binary also builds
 the client with `warcraftlogs.New`, and every one of them reads its configuration — those
 edges are declared in the diagram source and checked, but left off the picture, because
@@ -93,10 +100,12 @@ flowchart TB
     config["internal/config<br/>PORT and credentials, from the environment or .env"]
     fixture["internal/fixture<br/>replay and record transports"]
     warcraftlogs["internal/warcraftlogs<br/>API client + analysis"]
-    knowledge["internal/knowledge<br/>per-spec tables: proc auras, cooldowns, cast rules<br/>one file per spec, imports nothing"]
+    wowhead["internal/wowhead<br/>what a spell, talent or item does"]
+    knowledge["internal/knowledge<br/>per-spec tables: proc auras, cooldowns, cast rules,<br/>talent names generated from Raidbots<br/>one file per spec, imports nothing"]
     api[("Warcraft Logs API")]
     claude_api[("Anthropic Messages API")]
     testdata[/"testdata/<br/>the committed recording"/]
+    tooltips[("Wowhead's tooltip service")]
 
     main --> config
     main --> web
@@ -136,6 +145,7 @@ flowchart TB
     fixture -.->|"record writes"| testdata
     warcraftlogs -.->|"the real wire"| api
     coach -.->|"WithTransport"| claude_api
+    wowhead -.->|"WithTransport"| tooltips
 ```
 
 **The analysis carries no geometry.** `internal/warcraftlogs` produces times relative to
@@ -163,7 +173,7 @@ class-agnostic lanes (casts, pauses, phases, boss casts, lust, raid cooldowns) s
 the spec-shaped ones stay empty, the query asks for no procs or cooldowns, and the page
 says so. Adding a spec is one file and one row in the table.
 
-**The four seams**, which is where anything gets substituted:
+**The five seams**, which is where anything gets substituted:
 
 | Seam | Declared in | What hangs on it |
 | --- | --- | --- |
@@ -171,6 +181,7 @@ says so. Adding a spec is one file and one row in the table.
 | `writer` — the one method that words findings | `internal/web/server.go`, by the consumer | `*coach.Writer` when there is a key; nil otherwise, and nil is a working page |
 | `http.RoundTripper` under the client, via `WithTransport` | `internal/warcraftlogs/client.go` | the recorder and the replay in `internal/fixture` |
 | `http.RoundTripper` under the model, via `WithTransport` | `internal/coach/coach.go` | the fake wire in the coach tests, so the gate needs no key and no network |
+| `http.RoundTripper` under the texts, via `WithTransport` | `internal/wowhead` | recorded texts in `internal/wowhead/testdata/` |
 
 The replay sits *under* the client rather than beside it on purpose: a fake client would
 hand back whatever it was told, while the replay drives the real client's decoding,
